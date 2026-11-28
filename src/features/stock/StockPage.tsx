@@ -712,10 +712,10 @@ export function StockPage() {
                     <th>DISPONÍVEL</th>
                     <th>RESERVADO</th>
                     <th>ENTRADA</th>
-                    <th>COBERTURA</th>
                     <th>PREÇO S/ ST</th>
                     <th>PREÇO C/ ST</th>
                     <th>VALOR EM ESTOQUE</th>
+                    <th>COBERTURA / GIRO</th>
                     <th />
                   </tr>
                 </thead>
@@ -727,6 +727,13 @@ export function StockPage() {
                       open={expanded === item.id}
                       valueMode={valueMode}
                       focused={focusItems.includes(item.id)}
+                      focusLabel={focusLabels[item.id] ?? 'A CLASSIFICAR'}
+                      onFocusLabelChange={(label) =>
+                        setFocusLabels((current) => ({
+                          ...current,
+                          [item.id]: label,
+                        }))
+                      }
                       onFocus={() =>
                         setFocusItems((current) =>
                           current.includes(item.id)
@@ -851,9 +858,9 @@ function ProductRows({
             {item.id} · {item.ean || 'EAN NÃO INFORMADO'} ·{' '}
             {item.subbrand || item.category}
           </small>
-          {onFocusLabelChange && (
+          {focused && onFocusLabelChange && (
             <select
-              className={styles.inlineClassification}
+              className={`${styles.inlineClassification} ${focusGroupClass(focusLabel ?? 'A CLASSIFICAR')}`}
               value={focusLabel ?? 'A CLASSIFICAR'}
               onClick={(event) => event.stopPropagation()}
               onChange={(event) => onFocusLabelChange(event.target.value)}
@@ -879,25 +886,10 @@ function ProductRows({
           <Quantity value={item.inTransit} factor={item.boxFactor} />
         </td>
         <td>
-          <span
-            className={
-              risk === 'SAUDÁVEL'
-                ? styles.ok
-                : risk === 'ALTA'
-                  ? styles.high
-                  : styles.warn
-            }
-          >
-            {item.coverage.toFixed(0)} DIAS · {risk}
-          </span>
+          <Price value={item.priceNoSt} factor={item.boxFactor} />
         </td>
         <td>
-          {money.format(item.priceNoSt)}
-          <small>SEM ST</small>
-        </td>
-        <td>
-          {money.format(item.priceWithSt)}
-          <small>COM ST</small>
+          <Price value={item.priceWithSt} factor={item.boxFactor} />
         </td>
         <td>
           <strong>
@@ -906,6 +898,13 @@ function ProductRows({
                 (valueMode === 'CUSTO' ? item.costWithSt : item.priceWithSt),
             )}
           </strong>
+        </td>
+        <td>
+          <StockPace
+            coverage={item.coverage}
+            turnover={item.turnover}
+            risk={risk}
+          />
         </td>
         <td>
           <button
@@ -929,13 +928,34 @@ function ProductRows({
         <tr className={styles.detailRow}>
           <td colSpan={10}>
             <div className={styles.productSheet}>
-              <section>
-                <h3>POSIÇÃO OPERACIONAL</h3>
+              <div className={styles.productSpotlight}>
+                <div>
+                  <span>VISÃO DO ITEM</span>
+                  <strong>{item.description}</strong>
+                  <small>
+                    {item.brand} · {item.category} · CURVA {item.curve}
+                  </small>
+                </div>
+                <Detail
+                  label="DISPONÍVEL"
+                  value={`${number.format(item.available)} un. · ${number.format(item.available / item.boxFactor)} cx.`}
+                />
+                <Detail
+                  label="COBERTURA / GIRO"
+                  value={`${number.format(item.coverage)} dias · ${number.format(item.turnover)}/dia`}
+                />
+                <Detail
+                  label="MARGEM"
+                  value={`${item.priceWithSt ? (((item.priceWithSt - item.costWithSt) / item.priceWithSt) * 100).toFixed(1) : '0,0'}%`}
+                />
+                <Detail
+                  label="ESTOQUE À VENDA"
+                  value={money.format(item.available * item.priceWithSt)}
+                />
+              </div>
+              <section className={styles.sheetWide}>
+                <h3>FLUXO DE ESTOQUE</h3>
                 <div className={styles.detail}>
-                  <Detail
-                    label="DISPONÍVEL"
-                    value={`${number.format(item.available)} un. · ${number.format(item.available / item.boxFactor)} cx.`}
-                  />
                   <Detail
                     label="RESERVADO"
                     value={`${number.format(item.reserved)} un. · ${number.format(item.reserved / item.boxFactor)} cx.`}
@@ -949,12 +969,8 @@ function ProductRows({
                     value={`${number.format(item.inTransit)} un.`}
                   />
                   <Detail
-                    label="COBERTURA"
-                    value={`${item.coverage.toFixed(0)} dias`}
-                  />
-                  <Detail
-                    label="GIRO DIÁRIO"
-                    value={number.format(item.turnover)}
+                    label="CARTEIRA"
+                    value={money.format(item.transitValue)}
                   />
                 </div>
               </section>
@@ -981,14 +997,6 @@ function ProductRows({
                     label="PREÇO COM ST"
                     value={money.format(item.priceWithSt)}
                   />
-                  <Detail
-                    label="MARGEM DO ITEM"
-                    value={`${item.priceWithSt ? (((item.priceWithSt - item.costWithSt) / item.priceWithSt) * 100).toFixed(1) : '0,0'}%`}
-                  />
-                  <Detail
-                    label="ESTOQUE À VENDA"
-                    value={money.format(item.available * item.priceWithSt)}
-                  />
                 </div>
               </section>
               <section>
@@ -1011,13 +1019,9 @@ function ProductRows({
                     value={item.assortment || 'NÃO CLASSIFICADO'}
                   />
                   <Detail label="CURVA" value={item.curve} />
-                  <Detail
-                    label="CARTEIRA"
-                    value={money.format(item.transitValue)}
-                  />
                 </div>
               </section>
-              <section>
+              <section className={styles.sheetWide}>
                 <h3>CADASTRO E LOGÍSTICA</h3>
                 <div className={styles.detail}>
                   <Detail label="CÓDIGO INTERNO" value={item.id} />
@@ -1054,6 +1058,46 @@ function Quantity({ value, factor }: { value: number; factor: number }) {
         {number.format(value)} <small>UN.</small>
       </strong>
       <span>{factor ? number.format(value / factor) : '—'} CX.</span>
+    </div>
+  );
+}
+
+function Price({ value, factor }: { value: number; factor: number }) {
+  return (
+    <div className={styles.priceStack}>
+      <strong>
+        {money.format(value)} <small>UN.</small>
+      </strong>
+      <span>
+        {money.format(value * factor)} <small>CX.</small>
+      </span>
+    </div>
+  );
+}
+
+function StockPace({
+  coverage,
+  turnover,
+  risk,
+}: {
+  coverage: number;
+  turnover: number;
+  risk: string;
+}) {
+  return (
+    <div className={styles.stockPace}>
+      <span
+        className={
+          risk === 'SAUDÁVEL'
+            ? styles.ok
+            : risk === 'ALTA'
+              ? styles.high
+              : styles.warn
+        }
+      >
+        {number.format(coverage)} DIAS · {risk}
+      </span>
+      <small>GIRO {number.format(turnover)} / DIA</small>
     </div>
   );
 }
@@ -1156,6 +1200,15 @@ function FocusWorkspace({
   onGoProducts: () => void;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [focusQuery, setFocusQuery] = useState('');
+  const normalizedFocusQuery = focusQuery.trim().toLocaleLowerCase('pt-BR');
+  const visibleItems = normalizedFocusQuery
+    ? items.filter((item) =>
+        `${item.description} ${item.id} ${item.ean} ${item.supplierCode} ${item.brand} ${item.subbrand} ${item.category}`
+          .toLocaleLowerCase('pt-BR')
+          .includes(normalizedFocusQuery),
+      )
+    : items;
   const groups = [
     'A CLASSIFICAR',
     'LANÇAMENTO',
@@ -1165,7 +1218,7 @@ function FocusWorkspace({
   ]
     .map((label) => ({
       label,
-      items: items.filter(
+      items: visibleItems.filter(
         (item) => (labels[item.id] ?? 'A CLASSIFICAR') === label,
       ),
     }))
@@ -1184,6 +1237,19 @@ function FocusWorkspace({
         </div>
         <button onClick={onGoProducts}>SELECIONAR PRODUTOS</button>
       </header>
+      {items.length > 0 && (
+        <label className={styles.focusSearch}>
+          <Search />
+          <input
+            value={focusQuery}
+            onChange={(event) => setFocusQuery(event.target.value)}
+            placeholder="Buscar item de foco por nome, código, EAN, marca ou categoria"
+          />
+          <span>
+            {visibleItems.length} DE {items.length} ITENS
+          </span>
+        </label>
+      )}
       {items.length === 0 ? (
         <div className={styles.emptyState}>
           <Star />
@@ -1192,6 +1258,12 @@ function FocusWorkspace({
             Use a estrela na lista de produtos para construir esta visão.
           </span>
           <button onClick={onGoProducts}>ABRIR PRODUTOS</button>
+        </div>
+      ) : groups.length === 0 ? (
+        <div className={styles.emptyState}>
+          <Search />
+          <strong>Nenhum item encontrado</strong>
+          <span>Revise o termo usado na pesquisa.</span>
         </div>
       ) : (
         <div className={styles.focusGroups}>
@@ -1219,10 +1291,10 @@ function FocusWorkspace({
                       <th>DISPONÍVEL</th>
                       <th>RESERVADO</th>
                       <th>ENTRADA</th>
-                      <th>COBERTURA</th>
                       <th>PREÇO S/ ST</th>
                       <th>PREÇO C/ ST</th>
                       <th>VALOR EM ESTOQUE</th>
+                      <th>COBERTURA / GIRO</th>
                       <th />
                     </tr>
                   </thead>
