@@ -33,13 +33,13 @@ type ClientResult = {
 const money = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
-  maximumFractionDigits: 0,
+  maximumFractionDigits: 2,
 });
 const shortMoney = (value: number) =>
   value >= 1_000_000
     ? `R$ ${(value / 1_000_000).toFixed(2).replace('.', ',')} mi`
     : value >= 1_000
-      ? `R$ ${(value / 1_000).toFixed(0)} mil`
+      ? `R$ ${(value / 1_000).toFixed(2).replace('.', ',')} mil`
       : money.format(value);
 const text = (row: BaseRow, key: string) => String(row[key] ?? '');
 const num = (row: BaseRow, key: string) => Number(row[key] ?? 0);

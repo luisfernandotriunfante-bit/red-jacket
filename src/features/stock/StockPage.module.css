@@ -891,9 +891,47 @@
   gap: 1rem;
 }
 .focusGroup {
+  --focus-accent: var(--blue);
+  --focus-soft: color-mix(in srgb, var(--blue) 11%, transparent);
+  position: relative;
   overflow: hidden;
-  border: 1px solid var(--stroke);
+  border: 1px solid color-mix(in srgb, var(--focus-accent) 38%, var(--stroke));
   border-radius: 1rem;
+}
+.focusGroup::before {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 1rem;
+  left: 1rem;
+  height: 2px;
+  content: '';
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--focus-accent),
+    transparent
+  );
+}
+.focusUnclassified {
+  --focus-accent: #8ca0b8;
+  --focus-soft: #8ca0b812;
+}
+.focusLaunch {
+  --focus-accent: #00a7d8;
+  --focus-soft: #00a7d812;
+}
+.focusPack {
+  --focus-accent: #7c6cff;
+  --focus-soft: #7c6cff12;
+}
+.focusPriority {
+  --focus-accent: #e5a21a;
+  --focus-soft: #e5a21a12;
+}
+.focusRisk {
+  --focus-accent: var(--red);
+  --focus-soft: color-mix(in srgb, var(--red) 10%, transparent);
 }
 .focusGroup > header {
   min-height: 3.8rem;
@@ -901,7 +939,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--card);
+  background: linear-gradient(110deg, var(--focus-soft), var(--card) 42%);
   border-bottom: 1px solid var(--stroke);
 }
 .focusGroup > header div {
@@ -914,15 +952,15 @@
   letter-spacing: 0.08em;
 }
 .focusGroup > header h3 {
-  color: var(--red);
+  color: var(--focus-accent);
   font-size: 0.68rem;
   letter-spacing: 0.06em;
 }
 .focusGroup > header b {
   padding: 0.35rem 0.55rem;
-  color: var(--blue);
+  color: var(--focus-accent);
   font-size: 0.5rem;
-  border: 1px solid var(--blue);
+  border: 1px solid var(--focus-accent);
   border-radius: 999px;
 }
 .focusGrid > div {

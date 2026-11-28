@@ -57,13 +57,16 @@ type StockItem = {
 const money = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
-  maximumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+const number = new Intl.NumberFormat('pt-BR', {
+  maximumFractionDigits: 2,
 });
 const compact = (value: number) =>
   value >= 1_000_000
     ? `R$ ${(value / 1_000_000).toFixed(2).replace('.', ',')} mi`
     : value >= 1_000
-      ? `R$ ${(value / 1_000).toFixed(0)} mil`
+      ? `R$ ${(value / 1_000).toFixed(2).replace('.', ',')} mil`
       : money.format(value);
 const t = (row: BaseRow, key: string) => String(row[key] ?? '');
 const n = (row: BaseRow, key: string) => Number(row[key] ?? 0);
@@ -560,7 +563,7 @@ export function StockPage() {
             <MiniMetric
               icon={<PackageCheck />}
               label="RESERVADO"
-              value={reservedUnits.toLocaleString('pt-BR')}
+              value={number.format(reservedUnits)}
               detail="unidades comprometidas"
             />
             <MiniMetric
@@ -931,19 +934,19 @@ function ProductRows({
                 <div className={styles.detail}>
                   <Detail
                     label="DISPONÍVEL"
-                    value={`${item.available.toLocaleString('pt-BR')} un. · ${(item.available / item.boxFactor).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} cx.`}
+                    value={`${number.format(item.available)} un. · ${number.format(item.available / item.boxFactor)} cx.`}
                   />
                   <Detail
                     label="RESERVADO"
-                    value={`${item.reserved.toLocaleString('pt-BR')} un. · ${(item.reserved / item.boxFactor).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} cx.`}
+                    value={`${number.format(item.reserved)} un. · ${number.format(item.reserved / item.boxFactor)} cx.`}
                   />
                   <Detail
                     label="BLOQUEADO"
-                    value={`${item.blocked.toLocaleString('pt-BR')} un.`}
+                    value={`${number.format(item.blocked)} un.`}
                   />
                   <Detail
                     label="EM TRÂNSITO"
-                    value={`${item.inTransit.toLocaleString('pt-BR')} un.`}
+                    value={`${number.format(item.inTransit)} un.`}
                   />
                   <Detail
                     label="COBERTURA"
@@ -951,7 +954,7 @@ function ProductRows({
                   />
                   <Detail
                     label="GIRO DIÁRIO"
-                    value={item.turnover.toLocaleString('pt-BR')}
+                    value={number.format(item.turnover)}
                   />
                 </div>
               </section>
@@ -993,11 +996,11 @@ function ProductRows({
                 <div className={styles.detail}>
                   <Detail
                     label="VENDA NO MÊS"
-                    value={item.sales.toLocaleString('pt-BR')}
+                    value={number.format(item.sales)}
                   />
                   <Detail
                     label="MESMO PERÍODO AA"
-                    value={item.lastYearSales.toLocaleString('pt-BR')}
+                    value={number.format(item.lastYearSales)}
                   />
                   <Detail
                     label="CRESCIMENTO"
@@ -1048,16 +1051,9 @@ function Quantity({ value, factor }: { value: number; factor: number }) {
   return (
     <div className={styles.quantity}>
       <strong>
-        {value.toLocaleString('pt-BR')} <small>UN.</small>
+        {number.format(value)} <small>UN.</small>
       </strong>
-      <span>
-        {factor
-          ? (value / factor).toLocaleString('pt-BR', {
-              maximumFractionDigits: 1,
-            })
-          : '—'}{' '}
-        CX.
-      </span>
+      <span>{factor ? number.format(value / factor) : '—'} CX.</span>
     </div>
   );
 }
@@ -1200,7 +1196,10 @@ function FocusWorkspace({
       ) : (
         <div className={styles.focusGroups}>
           {groups.map((group) => (
-            <section className={styles.focusGroup} key={group.label}>
+            <section
+              className={`${styles.focusGroup} ${focusGroupClass(group.label)}`}
+              key={group.label}
+            >
               <header>
                 <div>
                   <span>AGRUPAMENTO</span>
@@ -1254,6 +1253,21 @@ function FocusWorkspace({
       )}
     </article>
   );
+}
+
+function focusGroupClass(label: string) {
+  switch (label) {
+    case 'LANÇAMENTO':
+      return styles.focusLaunch;
+    case 'PACK PROMOCIONAL':
+      return styles.focusPack;
+    case 'PRIORIDADE DE COMPRA':
+      return styles.focusPriority;
+    case 'RISCO DE RUPTURA':
+      return styles.focusRisk;
+    default:
+      return styles.focusUnclassified;
+  }
 }
 
 function NotesWorkspace({
@@ -1357,7 +1371,7 @@ function NotesWorkspace({
                 {note.code} · {note.supplier}
               </small>
             </div>
-            <span>{note.qty.toLocaleString('pt-BR')} un.</span>
+            <span>{number.format(note.qty)} un.</span>
             <span>{money.format(note.value)}</span>
             <small>{note.expected || 'Data não informada'}</small>
           </div>

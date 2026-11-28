@@ -27,7 +27,7 @@ type SellerResult = CommercialSeller & {
 const money = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
-  maximumFractionDigits: 0,
+  maximumFractionDigits: 2,
 });
 
 const demoTeams: CommercialTeam[] = [
