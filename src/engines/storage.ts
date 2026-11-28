@@ -126,7 +126,8 @@ export async function saveEngineBase(
   return typeof runId === 'string' ? runId : '';
 }
 
-const CHUNK_ROWS = 2000;
+const CHUNK_ROWS = 1000;
+const MIN_CHUNK_ROWS = 100;
 
 function keyedRows(result: EngineResult, keyColumn: string) {
   const seen = new Set<string>();
@@ -180,8 +181,11 @@ async function sendChunks(
   sources: SourceInfo[],
   onProgress: (message: string, fraction?: number) => void,
 ): Promise<string | undefined> {
-  for (let from = 0; from < rows.length; from += CHUNK_ROWS) {
-    const sent = Math.min(from + CHUNK_ROWS, rows.length);
+  // O tamanho do lote encolhe se o banco estourar o tempo (linhas largas, banco lento).
+  let size = CHUNK_ROWS;
+  let from = 0;
+  while (from < rows.length) {
+    const sent = Math.min(from + size, rows.length);
     onProgress(
       `Gravando a base no Supabase… ${sent} de ${rows.length} linhas`,
       (sent / rows.length) * 0.9,
@@ -190,12 +194,15 @@ async function sendChunks(
     for (let attempt = 1; ; attempt += 1) {
       const part = await client.rpc('append_engine_rows', {
         p_run: runId,
-        p_rows: rows.slice(from, from + CHUNK_ROWS),
+        p_rows: rows.slice(from, from + size),
       });
       if (!part.error) break;
-      if (attempt >= 3) throw new Error(part.error.message);
+      if (attempt >= 5) throw new Error(part.error.message);
+      if (/timeout/i.test(part.error.message))
+        size = Math.max(MIN_CHUNK_ROWS, Math.floor(size / 2));
       await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
     }
+    from += size;
   }
   onProgress('Conferindo a gravação…', 0.92);
   const done = await client.rpc('finalize_engine_run', {
