@@ -732,6 +732,11 @@ export function StockPage() {
                       item={item}
                       open={expanded === item.id}
                       valueMode={valueMode}
+                      focusLabel={
+                        focusItems.includes(item.id)
+                          ? (focusLabels[item.id] ?? 'A CLASSIFICAR')
+                          : undefined
+                      }
                       onToggle={() =>
                         setExpanded(expanded === item.id ? null : item.id)
                       }
@@ -823,12 +828,14 @@ function ProductRows({
   onToggle,
   valueMode,
   onRemove,
+  focusLabel,
 }: {
   item: StockItem;
   open: boolean;
   onToggle: () => void;
   valueMode: 'CUSTO' | 'VENDA';
   onRemove?: () => void;
+  focusLabel?: string;
 }) {
   const risk =
     item.available <= 0
@@ -847,6 +854,13 @@ function ProductRows({
             {item.id} · {item.ean || 'EAN NÃO INFORMADO'} ·{' '}
             {item.subbrand || item.category}
           </small>
+          {focusLabel && (
+            <span
+              className={`${styles.itemFocusTag} ${focusGroupClass(focusLabel)}`}
+            >
+              <Star /> {focusLabel}
+            </span>
+          )}
         </td>
         <td>
           <b className={styles.curve}>{item.curve}</b>
@@ -1313,6 +1327,7 @@ function FocusWorkspace({
                         item={item}
                         open={expanded === item.id}
                         valueMode="VENDA"
+                        focusLabel={labels[item.id] ?? 'A CLASSIFICAR'}
                         onRemove={() => onRemove(item.id)}
                         onToggle={() =>
                           setExpanded(expanded === item.id ? null : item.id)

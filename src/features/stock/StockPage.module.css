@@ -788,6 +788,26 @@
   font-size: 0.46rem;
   font-weight: 700;
 }
+.itemFocusTag {
+  width: fit-content;
+  margin-top: 0.32rem;
+  padding: 0.24rem 0.42rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  color: var(--focus-accent, var(--muted));
+  background: var(--focus-soft, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--focus-accent, var(--muted)) 42%, transparent);
+  border-radius: 999px;
+  font-size: 0.42rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+}
+.itemFocusTag svg {
+  width: 0.55rem !important;
+  color: currentColor !important;
+}
 .focusButton {
   width: 1.65rem;
   height: 1.65rem;
