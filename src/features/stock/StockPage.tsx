@@ -1516,6 +1516,10 @@ function NotesWorkspace({
   const pendingNotes = groupedNotes.filter((note) => !note.received);
   const receivedNotes = groupedNotes.filter((note) => note.received);
   const pendingValue = pendingNotes.reduce((sum, note) => sum + note.value, 0);
+  const receivedValue = receivedNotes.reduce(
+    (sum, note) => sum + note.value,
+    0,
+  );
   return (
     <article className={styles.workspace}>
       <header>
@@ -1554,7 +1558,7 @@ function NotesWorkspace({
           <CircleCheck />
           <span>RECEBIDAS</span>
           <strong>{receivedNotes.length}</strong>
-          <small>notas com entrada confirmada</small>
+          <small>{compact(receivedValue)} com entrada confirmada</small>
         </div>
       </div>
       <div className={styles.noteToolbar}>
