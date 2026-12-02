@@ -1,4 +1,4 @@
-name: Prévia da PR
+name: Prévia da PR visual
 
 on:
   pull_request:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.number == 48 && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +27,7 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - uses: actions/upload-artifact@v4
         with:
-          name: pr-dist
+          name: pr48-dist
           path: dist/
           retention-days: 1
 
@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: pr-dist
+          name: pr48-dist
           path: dist
       - id: auth
         uses: google-github-actions/auth@v2
@@ -55,7 +55,7 @@ jobs:
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
           SITE_ID: red-jacket-3a488
-          CHANNEL_ID: pr${{ github.event.pull_request.number }}-preview
+          CHANNEL_ID: pr48-preview
           TTL: 2592000s
         run: |
           set -euo pipefail
@@ -92,4 +92,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           URL: ${{ steps.deploy.outputs.preview_url }}
-        run: 'gh pr comment ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --body "Prévia atualizada: $URL"'
+        run: 'gh pr comment 48 --body "Prévia atualizada: $URL"'
