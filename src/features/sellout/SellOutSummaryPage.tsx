@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  CalendarDays,
+  Gift,
+  RotateCcw,
+  Scissors,
   TrendingDown,
   TrendingUp,
   TriangleAlert,
@@ -21,6 +25,7 @@ type PrimaryKpi = {
   views: KpiView[];
 };
 type SecondaryKpi = {
+  icon: LucideIcon;
   title: string;
   value: string;
   context: string;
@@ -71,19 +76,27 @@ const primaryKpis: PrimaryKpi[] = [
 
 const secondaryKpis: SecondaryKpi[] = [
   {
+    icon: RotateCcw,
     title: 'Devoluções',
     value: 'R$ 184 mil',
     context: 'No período',
     comparison: { value: '+0,4 pp', direction: 'up' },
   },
-  { title: 'Cortes', value: '97', context: 'Itens cortados no período' },
   {
+    icon: Scissors,
+    title: 'Cortes',
+    value: '97',
+    context: 'Itens cortados no período',
+  },
+  {
+    icon: Gift,
     title: 'Bonificações',
     value: 'R$ 212 mil',
     context: 'No período',
     comparison: { value: '-0,2 pp', direction: 'down' },
   },
   {
+    icon: CalendarDays,
     title: 'Mês anterior',
     value: 'R$ 6,29 mi',
     context: 'Faturado na competência',
@@ -192,12 +205,12 @@ const brlCompact = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
   notation: 'compact',
-  maximumFractionDigits: 1,
+  maximumFractionDigits: 2,
 });
 const brl = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
-  maximumFractionDigits: 0,
+  maximumFractionDigits: 2,
 });
 const formatMoney = (value: number | null, compact = false) =>
   value === null ? '—' : (compact ? brlCompact : brl).format(value);
@@ -724,8 +737,10 @@ function PrimaryCard({ kpi, cycle }: { kpi: PrimaryKpi; cycle: number }) {
 function SecondaryCard({ kpi }: { kpi: SecondaryKpi }) {
   const TrendIcon =
     kpi.comparison?.direction === 'down' ? TrendingDown : TrendingUp;
+  const Icon = kpi.icon;
   return (
     <article className={styles.secondaryCard}>
+      <Icon className={styles.secondaryIcon} />
       <h2>{kpi.title}</h2>
       <strong>{kpi.value}</strong>
       <div className={styles.secondaryMeta}>
