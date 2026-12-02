@@ -70,6 +70,12 @@ const compact = (value: number) =>
       : money.format(value);
 const t = (row: BaseRow, key: string) => String(row[key] ?? '');
 const n = (row: BaseRow, key: string) => Number(row[key] ?? 0);
+const FOCUS_LABELS = [
+  'LANÇAMENTO',
+  'PACK PROMOCIONAL',
+  'PRIORIDADE DE COMPRA',
+  'RISCO DE RUPTURA',
+];
 
 const demo: StockItem[] = [
   [
@@ -726,21 +732,6 @@ export function StockPage() {
                       item={item}
                       open={expanded === item.id}
                       valueMode={valueMode}
-                      focused={focusItems.includes(item.id)}
-                      focusLabel={focusLabels[item.id] ?? 'A CLASSIFICAR'}
-                      onFocusLabelChange={(label) =>
-                        setFocusLabels((current) => ({
-                          ...current,
-                          [item.id]: label,
-                        }))
-                      }
-                      onFocus={() =>
-                        setFocusItems((current) =>
-                          current.includes(item.id)
-                            ? current.filter((id) => id !== item.id)
-                            : [...current, item.id],
-                        )
-                      }
                       onToggle={() =>
                         setExpanded(expanded === item.id ? null : item.id)
                       }
@@ -754,11 +745,15 @@ export function StockPage() {
       )}
       {view === 'FOCO' && (
         <FocusWorkspace
-          items={ranked.filter((item) => focusItems.includes(item.id))}
+          items={ranked}
+          selectedIds={focusItems}
           labels={focusLabels}
-          onLabelChange={(id, label) =>
-            setFocusLabels((current) => ({ ...current, [id]: label }))
-          }
+          onAssign={(id, label) => {
+            setFocusItems((current) =>
+              current.includes(id) ? current : [...current, id],
+            );
+            setFocusLabels((current) => ({ ...current, [id]: label }));
+          }}
           onRemove={(id) =>
             setFocusItems((current) => current.filter((item) => item !== id))
           }
@@ -827,19 +822,13 @@ function ProductRows({
   open,
   onToggle,
   valueMode,
-  focused,
-  onFocus,
-  focusLabel,
-  onFocusLabelChange,
+  onRemove,
 }: {
   item: StockItem;
   open: boolean;
   onToggle: () => void;
   valueMode: 'CUSTO' | 'VENDA';
-  focused: boolean;
-  onFocus: () => void;
-  focusLabel?: string;
-  onFocusLabelChange?: (label: string) => void;
+  onRemove?: () => void;
 }) {
   const risk =
     item.available <= 0
@@ -858,20 +847,6 @@ function ProductRows({
             {item.id} · {item.ean || 'EAN NÃO INFORMADO'} ·{' '}
             {item.subbrand || item.category}
           </small>
-          {focused && onFocusLabelChange && (
-            <select
-              className={`${styles.inlineClassification} ${focusGroupClass(focusLabel ?? 'A CLASSIFICAR')}`}
-              value={focusLabel ?? 'A CLASSIFICAR'}
-              onClick={(event) => event.stopPropagation()}
-              onChange={(event) => onFocusLabelChange(event.target.value)}
-            >
-              <option>A CLASSIFICAR</option>
-              <option>LANÇAMENTO</option>
-              <option>PACK PROMOCIONAL</option>
-              <option>PRIORIDADE DE COMPRA</option>
-              <option>RISCO DE RUPTURA</option>
-            </select>
-          )}
         </td>
         <td>
           <b className={styles.curve}>{item.curve}</b>
@@ -907,27 +882,33 @@ function ProductRows({
           />
         </td>
         <td>
-          <button
-            className={`${styles.focusButton} ${focused ? styles.focused : ''}`}
-            title={
-              focused
-                ? 'Remover dos itens de foco'
-                : 'Adicionar aos itens de foco'
-            }
-            onClick={(event) => {
-              event.stopPropagation();
-              onFocus();
-            }}
-          >
-            <Star />
-          </button>
+          {onRemove && (
+            <button
+              className={styles.removeFocus}
+              title="Remover dos itens de foco"
+              onClick={(event) => {
+                event.stopPropagation();
+                onRemove();
+              }}
+            >
+              ×
+            </button>
+          )}
           {open ? <ChevronUp /> : <ChevronDown />}
         </td>
       </tr>
       {open && (
         <tr className={styles.detailRow}>
           <td colSpan={10}>
-            <div className={styles.productSheet}>
+            <button className={styles.drawerBackdrop} onClick={onToggle} />
+            <aside className={styles.productSheet}>
+              <button
+                className={styles.drawerClose}
+                aria-label="Fechar detalhes do produto"
+                onClick={onToggle}
+              >
+                ×
+              </button>
               <div className={styles.productSpotlight}>
                 <div>
                   <span>VISÃO DO ITEM</span>
@@ -1044,7 +1025,7 @@ function ProductRows({
                   <Detail label="FATOR CAIXA" value={`${item.boxFactor} un.`} />
                 </div>
               </section>
-            </div>
+            </aside>
           </td>
         </tr>
       )}
@@ -1053,23 +1034,25 @@ function ProductRows({
 }
 function Quantity({ value, factor }: { value: number; factor: number }) {
   return (
-    <div className={styles.quantity}>
-      <strong>
-        {number.format(value)} <small>UN.</small>
-      </strong>
-      <span>{factor ? number.format(value / factor) : '—'} CX.</span>
+    <div className={styles.metricPair}>
+      <span>
+        <b>{number.format(value)}</b> <small>UN.</small>
+      </span>
+      <span>
+        <b>{factor ? number.format(value / factor) : '—'}</b> <small>CX.</small>
+      </span>
     </div>
   );
 }
 
 function Price({ value, factor }: { value: number; factor: number }) {
   return (
-    <div className={styles.priceStack}>
-      <strong>
-        {money.format(value)} <small>UN.</small>
-      </strong>
+    <div className={styles.metricPair}>
       <span>
-        {money.format(value * factor)} <small>CX.</small>
+        <b>{money.format(value)}</b> <small>UN.</small>
+      </span>
+      <span>
+        <b>{money.format(value * factor)}</b> <small>CX.</small>
       </span>
     </div>
   );
@@ -1188,37 +1171,36 @@ function buildCompositionCells(
 
 function FocusWorkspace({
   items,
+  selectedIds,
   labels,
-  onLabelChange,
+  onAssign,
   onRemove,
   onGoProducts,
 }: {
   items: StockItem[];
+  selectedIds: string[];
   labels: Record<string, string>;
-  onLabelChange: (id: string, label: string) => void;
+  onAssign: (id: string, label: string) => void;
   onRemove: (id: string) => void;
   onGoProducts: () => void;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [focusQuery, setFocusQuery] = useState('');
   const normalizedFocusQuery = focusQuery.trim().toLocaleLowerCase('pt-BR');
-  const visibleItems = normalizedFocusQuery
-    ? items.filter((item) =>
-        `${item.description} ${item.id} ${item.ean} ${item.supplierCode} ${item.brand} ${item.subbrand} ${item.category}`
-          .toLocaleLowerCase('pt-BR')
-          .includes(normalizedFocusQuery),
-      )
-    : items;
-  const groups = [
-    'A CLASSIFICAR',
-    'LANÇAMENTO',
-    'PACK PROMOCIONAL',
-    'PRIORIDADE DE COMPRA',
-    'RISCO DE RUPTURA',
-  ]
+  const selectedItems = items.filter((item) => selectedIds.includes(item.id));
+  const searchResults = normalizedFocusQuery
+    ? items
+        .filter((item) =>
+          `${item.description} ${item.id} ${item.ean} ${item.supplierCode} ${item.brand} ${item.subbrand} ${item.category}`
+            .toLocaleLowerCase('pt-BR')
+            .includes(normalizedFocusQuery),
+        )
+        .slice(0, 8)
+    : [];
+  const groups = ['A CLASSIFICAR', ...FOCUS_LABELS]
     .map((label) => ({
       label,
-      items: visibleItems.filter(
+      items: selectedItems.filter(
         (item) => (labels[item.id] ?? 'A CLASSIFICAR') === label,
       ),
     }))
@@ -1235,35 +1217,61 @@ function FocusWorkspace({
             </span>
           </div>
         </div>
-        <button onClick={onGoProducts}>SELECIONAR PRODUTOS</button>
+        <b>{selectedItems.length} ITENS CLASSIFICADOS</b>
       </header>
-      {items.length > 0 && (
+      <div className={styles.focusFinder}>
         <label className={styles.focusSearch}>
           <Search />
           <input
             value={focusQuery}
             onChange={(event) => setFocusQuery(event.target.value)}
-            placeholder="Buscar item de foco por nome, código, EAN, marca ou categoria"
+            placeholder="Busque no catálogo e escolha abaixo como o item será destacado"
           />
-          <span>
-            {visibleItems.length} DE {items.length} ITENS
-          </span>
+          <span>{items.length} PRODUTOS</span>
         </label>
-      )}
-      {items.length === 0 ? (
+        {normalizedFocusQuery && (
+          <div className={styles.focusResults}>
+            {searchResults.length ? (
+              searchResults.map((item) => (
+                <div key={item.id}>
+                  <div>
+                    <strong>{item.description}</strong>
+                    <small>
+                      {item.id} · {item.ean || 'SEM EAN'} · {item.category}
+                    </small>
+                  </div>
+                  <div className={styles.assignmentTags}>
+                    {FOCUS_LABELS.map((label) => (
+                      <button
+                        key={label}
+                        className={focusGroupClass(label)}
+                        onClick={() => onAssign(item.id, label)}
+                      >
+                        {labels[item.id] === label &&
+                        selectedIds.includes(item.id)
+                          ? '✓ '
+                          : ''}
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <span>Nenhum produto encontrado.</span>
+            )}
+          </div>
+        )}
+      </div>
+      {selectedItems.length === 0 ? (
         <div className={styles.emptyState}>
           <Star />
           <strong>Nenhum item selecionado</strong>
           <span>
-            Use a estrela na lista de produtos para construir esta visão.
+            Pesquise um produto acima e clique diretamente na classificação
+            desejada.
           </span>
           <button onClick={onGoProducts}>ABRIR PRODUTOS</button>
-        </div>
-      ) : groups.length === 0 ? (
-        <div className={styles.emptyState}>
-          <Search />
-          <strong>Nenhum item encontrado</strong>
-          <span>Revise o termo usado na pesquisa.</span>
         </div>
       ) : (
         <div className={styles.focusGroups}>
@@ -1305,12 +1313,7 @@ function FocusWorkspace({
                         item={item}
                         open={expanded === item.id}
                         valueMode="VENDA"
-                        focused
-                        onFocus={() => onRemove(item.id)}
-                        focusLabel={labels[item.id] ?? 'A CLASSIFICAR'}
-                        onFocusLabelChange={(label) =>
-                          onLabelChange(item.id, label)
-                        }
+                        onRemove={() => onRemove(item.id)}
                         onToggle={() =>
                           setExpanded(expanded === item.id ? null : item.id)
                         }
