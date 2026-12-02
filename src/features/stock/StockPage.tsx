@@ -21,7 +21,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { BaseRow } from '../../engines/core/types';
-import { loadBaseRows } from '../../engines/storage';
+import { loadBase } from '../data/bases';
+import { carregarMes, somaMeses, ultimaCompetencia } from '../data/salesMonth';
 import styles from './StockPage.module.css';
 
 type StockItem = {
@@ -53,6 +54,15 @@ type StockItem = {
   pack: string;
   assortment: string;
   lastYearSales: number;
+  damaged: number;
+  launch: string;
+  lastEntry: {
+    date: string;
+    note: string;
+    qty: number;
+    unitCost: number;
+    supplier: string;
+  } | null;
 };
 const money = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -227,58 +237,105 @@ const demo: StockItem[] = [
   pack: 'Caixa com 12 unidades',
   assortment: Number(item[5]) > 0 ? 'ATIVO' : 'FORA DO SORTIMENTO',
   lastYearSales: Number(item[9]) * 0.88,
+  damaged: 0,
+  launch: '',
+  lastEntry: null,
 }));
 
-function buildStock(products: BaseRow[], purchases: BaseRow[]): StockItem[] {
+const ddmmyyyy = (iso: string) =>
+  /^\d{4}-\d{2}-\d{2}/.test(iso)
+    ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
+    : iso;
+
+/** Vendas do mês (motor Movimentações) por produto: unidades no mês e no mesmo período do ano anterior. */
+type SalesByProduct = Map<string, { now: number; lastYear: number }>;
+
+function buildStock(
+  products: BaseRow[],
+  purchases: BaseRow[],
+  salesByProduct: SalesByProduct = new Map(),
+): StockItem[] {
   const transit = new Map<string, { qty: number; value: number }>();
-  purchases
-    .filter((row) => n(row, 'compoe_carteira_aberta') === 1)
-    .forEach((row) => {
-      const id = t(row, 'codprod') || t(row, 'ean');
-      if (!id) return;
-      const current = transit.get(id) ?? { qty: 0, value: 0 };
+  const lastEntry = new Map<string, NonNullable<StockItem['lastEntry']>>();
+  purchases.forEach((row) => {
+    if (t(row, 'classe') === 'MATERIAL_ALMOXARIFADO') return;
+    const keys = [t(row, 'codprod'), t(row, 'ean')].filter(Boolean);
+    if (!keys.length) return;
+    const inTransit =
+      t(row, 'classe') === 'PEDIDO_COLGATE' &&
+      (n(row, 'compoe_carteira_aberta') === 1 ||
+        (t(row, 'situacao') === 'PEDIDO_FATURADO' &&
+          n(row, 'nf_na_entrada') !== 1));
+    if (inTransit) {
+      const current = transit.get(keys[0]!) ?? { qty: 0, value: 0 };
       current.qty += n(row, 'qtd_un');
       current.value += n(row, 'valor_item');
-      transit.set(id, current);
-    });
+      keys.forEach((key) => transit.set(key, current));
+    }
+    if (n(row, 'compoe_compra_recebida') === 1) {
+      const date = t(row, 'dt_entrada');
+      const previous = lastEntry.get(keys[0]!);
+      if (!previous || date > previous.date) {
+        const entry = {
+          date,
+          note: t(row, 'nota'),
+          qty: n(row, 'qtd_un'),
+          unitCost: n(row, 'p_unit'),
+          supplier: t(row, 'cnpj_forn'),
+        };
+        keys.forEach((key) => lastEntry.set(key, entry));
+      }
+    }
+  });
   const items = products.map((row) => {
-    const id = t(row, 'codprod') || t(row, 'ean');
-    const incoming = transit.get(id) ?? { qty: 0, value: 0 };
+    const codprod = t(row, 'codprod');
+    const ean = t(row, 'ean');
+    const id = codprod || ean;
+    const incoming = transit.get(codprod) ??
+      transit.get(ean) ?? { qty: 0, value: 0 };
     const available = n(row, 'est_disponivel');
     const turnover = n(row, 'giro_dia');
+    const sold =
+      salesByProduct.get(ean) ?? salesByProduct.get(`COD:${codprod}`);
+    const cost = n(row, 'custo_fin') || n(row, 'custo_real');
     return {
       id,
       description: t(row, 'descricao') || t(row, 'desc_industria'),
       category:
-        t(row, 'ind_categoria') || t(row, 'sort_categoria') || 'SEM CATEGORIA',
+        t(row, 'ind_categoria') ||
+        t(row, 'sort_categoria') ||
+        t(row, 'departamento') ||
+        'SEM CATEGORIA',
       subbrand: t(row, 'sub_brand') || t(row, 'ind_submarca'),
-      brand: t(row, 'ind_marca'),
+      brand: t(row, 'ind_marca') || t(row, 'sort_marca'),
       available,
       reserved: n(row, 'est_reservado'),
-      cost: n(row, 'custo_fin'),
+      cost,
       price: n(row, 'pm_preco_com_st'),
-      priceNoSt:
-        n(row, 'pm_preco_sem_st') ||
-        n(row, 'preco_sem_st') ||
-        n(row, 'pm_preco_com_st'),
-      priceWithSt: n(row, 'pm_preco_com_st') || n(row, 'preco_com_st'),
-      sales: n(row, 'venda_mes'),
+      priceNoSt: n(row, 'pm_preco_sem_st') || n(row, 'pm_preco_com_st'),
+      priceWithSt: n(row, 'pm_preco_com_st'),
+      sales: sold ? sold.now : n(row, 'venda_mes'),
       turnover,
       inTransit: incoming.qty,
       transitValue: incoming.value,
       curve: '',
       coverage: turnover > 0 ? available / turnover : 0,
-      ean: t(row, 'ean'),
-      supplierCode: t(row, 'cod_fornecedor') || t(row, 'codprodfornec'),
-      factoryCode: t(row, 'cod_fabrica') || t(row, 'cod_industria'),
-      boxFactor: n(row, 'fator_caixa') || n(row, 'qtd_embalagem') || 1,
+      ean,
+      supplierCode: t(row, 'cod_fornecedor'),
+      factoryCode: t(row, 'sku_colgate') || t(row, 'cod_fabricante_286'),
+      boxFactor: n(row, 'un_por_caixa') || 1,
       blocked: n(row, 'est_bloqueado'),
-      costNoSt: n(row, 'custo_sem_st') || n(row, 'custo_fin'),
-      costWithSt: n(row, 'custo_com_st') || n(row, 'custo_fin'),
-      weight: t(row, 'gramatura') || t(row, 'peso'),
-      pack: t(row, 'embalagem') || t(row, 'paletizacao'),
-      assortment: t(row, 'sort_status') || t(row, 'status_sortimento'),
-      lastYearSales: n(row, 'venda_ano_anterior'),
+      costNoSt: n(row, 'custo_real') || cost,
+      costWithSt: cost,
+      weight: t(row, 'peso_liq_un') ? `${t(row, 'peso_liq_un')} kg` : '',
+      pack: [t(row, 'embalagem'), t(row, 'unidade')]
+        .filter(Boolean)
+        .join(' · '),
+      assortment: t(row, 'status_sortimento'),
+      lastYearSales: sold?.lastYear ?? 0,
+      damaged: n(row, 'est_avariado'),
+      launch: t(row, 'lancamento_lista'),
+      lastEntry: lastEntry.get(codprod) ?? lastEntry.get(ean) ?? null,
     };
   });
   const totalSales = items.reduce((sum, item) => sum + item.sales, 0);
@@ -288,9 +345,34 @@ function buildStock(products: BaseRow[], purchases: BaseRow[]): StockItem[] {
     .forEach((item) => {
       accumulated += item.sales;
       const share = totalSales ? accumulated / totalSales : 1;
-      item.curve = share <= 0.8 ? 'A' : share <= 0.95 ? 'B' : 'C';
+      item.curve =
+        item.sales <= 0 ? 'C' : share <= 0.8 ? 'A' : share <= 0.95 ? 'B' : 'C';
     });
   return items;
+}
+
+async function loadSalesByProduct(): Promise<SalesByProduct> {
+  const comp = await ultimaCompetencia();
+  const out: SalesByProduct = new Map();
+  if (!comp) return out;
+  const [now, lastYear] = await Promise.all([
+    carregarMes(comp),
+    carregarMes(somaMeses(comp, -12)).catch(() => null),
+  ]);
+  const day = now.linhas.reduce((max, l) => Math.max(max, l.dia), 0);
+  const add = (key: string, field: 'now' | 'lastYear', qty: number) => {
+    const current = out.get(key) ?? { now: 0, lastYear: 0 };
+    current[field] += qty;
+    out.set(key, current);
+  };
+  now.linhas.forEach(
+    (l) => l.classe === 'VENDA' && add(l.produto, 'now', l.qtd),
+  );
+  lastYear?.linhas.forEach(
+    (l) =>
+      l.classe === 'VENDA' && l.dia <= day && add(l.produto, 'lastYear', l.qtd),
+  );
+  return out;
 }
 
 export function StockPage() {
@@ -306,6 +388,7 @@ export function StockPage() {
           : 'RESUMO';
   const [items, setItems] = useState<StockItem[]>([]);
   const [purchases, setPurchases] = useState<BaseRow[]>([]);
+  const [loadState, setLoadState] = useState('carregando');
   const [valueMode, setValueMode] = useState<'CUSTO' | 'VENDA'>('VENDA');
   const [focusItems, setFocusItems] = useState<string[]>(() => {
     try {
@@ -333,13 +416,23 @@ export function StockPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    void Promise.all([loadBaseRows('produtos'), loadBaseRows('compras')])
-      .then(([products, purchaseRows]) => {
+    void Promise.all([
+      loadBase('produtos'),
+      loadBase('compras-industria').catch(() => []),
+      loadSalesByProduct().catch(() => new Map() as SalesByProduct),
+    ])
+      .then(([products, purchaseRows, sales]) => {
         if (!alive) return;
         setPurchases(purchaseRows);
-        setItems(buildStock(products, purchaseRows));
+        setItems(buildStock(products, purchaseRows, sales));
+        setLoadState('pronto');
       })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        if (alive)
+          setLoadState(
+            `erro: ${error instanceof Error ? error.message : String(error)}`,
+          );
+      });
     return () => {
       alive = false;
     };
@@ -443,7 +536,11 @@ export function StockPage() {
     <section className={styles.page} aria-label="Gestão de estoque">
       {usingDemo && (
         <div className={styles.preview}>
-          PRÉVIA VISUAL · OS VALORES SERÃO SUBSTITUÍDOS PELOS DADOS PROCESSADOS
+          {loadState === 'carregando'
+            ? 'CARREGANDO DADOS DOS MOTORES… (VALORES ABAIXO SÃO DEMONSTRATIVOS)'
+            : loadState.startsWith('erro')
+              ? `NÃO FOI POSSÍVEL LER OS MOTORES (${loadState.slice(6)}) · VALORES DEMONSTRATIVOS`
+              : 'MOTOR PRODUTOS SEM DADOS · VALORES DEMONSTRATIVOS'}
         </div>
       )}
       {view === 'RESUMO' && (
@@ -941,7 +1038,11 @@ function ProductRows({
                 />
                 <Detail
                   label="MARGEM"
-                  value={`${item.priceWithSt ? (((item.priceWithSt - item.costWithSt) / item.priceWithSt) * 100).toFixed(1) : '0,0'}%`}
+                  value={
+                    item.priceNoSt && item.cost
+                      ? `${(((item.priceNoSt - item.cost) / item.priceNoSt) * 100).toFixed(1).replace('.', ',')}%`
+                      : '—'
+                  }
                 />
                 <Detail
                   label="ESTOQUE À VENDA"
@@ -966,6 +1067,18 @@ function ProductRows({
                   <Detail
                     label="CARTEIRA"
                     value={money.format(item.transitValue)}
+                  />
+                  <Detail
+                    label="AVARIADO"
+                    value={`${number.format(item.damaged)} un.`}
+                  />
+                  <Detail
+                    label="ÚLTIMA ENTRADA"
+                    value={
+                      item.lastEntry
+                        ? `${ddmmyyyy(item.lastEntry.date)} · NF ${item.lastEntry.note || '—'} · ${number.format(item.lastEntry.qty)} un. · ${money.format(item.lastEntry.unitCost)}/un.`
+                        : 'Sem entrada registrada'
+                    }
                   />
                 </div>
               </section>
@@ -999,16 +1112,21 @@ function ProductRows({
                 <div className={styles.detail}>
                   <Detail
                     label="VENDA NO MÊS"
-                    value={number.format(item.sales)}
+                    value={`${number.format(item.sales)} un.`}
                   />
                   <Detail
                     label="MESMO PERÍODO AA"
-                    value={number.format(item.lastYearSales)}
+                    value={`${number.format(item.lastYearSales)} un.`}
                   />
                   <Detail
                     label="CRESCIMENTO"
-                    value={`${item.lastYearSales ? ((item.sales / item.lastYearSales - 1) * 100).toFixed(1) : '0,0'}%`}
+                    value={
+                      item.lastYearSales
+                        ? `${((item.sales / item.lastYearSales - 1) * 100).toFixed(1).replace('.', ',')}%`
+                        : '—'
+                    }
                   />
+                  <Detail label="LANÇAMENTO" value={item.launch || '—'} />
                   <Detail
                     label="SORTIMENTO"
                     value={item.assortment || 'NÃO CLASSIFICADO'}
@@ -1390,22 +1508,59 @@ function NotesWorkspace({
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
   const tokens = normalize(noteQuery).split(/\s+/).filter(Boolean);
-  const importedNoteItems = rows.map((row, index) => {
-    const code = t(row, 'codprod') || t(row, 'ean');
-    const product = items.find((item) => item.id === code || item.ean === code);
-    return {
-      id: t(row, 'nota') || t(row, 'num_nota') || `NF-${index + 1}`,
-      code,
-      product:
-        product?.description || t(row, 'descricao') || 'ITEM NÃO IDENTIFICADO',
-      supplier: t(row, 'fornecedor') || t(row, 'industria') || 'FORNECEDOR',
-      qty: n(row, 'qtd_un') || n(row, 'quantidade'),
-      value: n(row, 'valor_item') || n(row, 'valor_total'),
-      expected: t(row, 'data_prevista') || t(row, 'dt_previsao'),
-      receivedAt: t(row, 'data_entrada') || t(row, 'dt_recebimento'),
-      received: n(row, 'compoe_carteira_aberta') !== 1,
-    };
-  });
+  const carteiraNotes = new Set(
+    rows
+      .filter((row) => t(row, 'classe') === 'PEDIDO_COLGATE' && t(row, 'nota'))
+      .map((row) => t(row, 'nota')),
+  );
+  const importedNoteItems = rows
+    .filter((row) => {
+      const kind = t(row, 'classe');
+      if (kind === 'PEDIDO_COLGATE') return true;
+      // entradas do ERP que não vieram pela carteira (evita contar a mesma nota duas vezes)
+      return (
+        kind === 'COMPRA_MERCADORIA' &&
+        n(row, 'compoe_compra_recebida') === 1 &&
+        !carteiraNotes.has(t(row, 'nota'))
+      );
+    })
+    .map((row, index) => {
+      const code = t(row, 'codprod') || t(row, 'ean');
+      const product = items.find(
+        (item) => item.id === code || item.ean === code,
+      );
+      const fromPortfolio = t(row, 'classe') === 'PEDIDO_COLGATE';
+      const open = t(row, 'situacao') === 'PEDIDO_ABERTO';
+      const received = fromPortfolio
+        ? !open && n(row, 'nf_na_entrada') === 1
+        : true;
+      const id = open
+        ? `PEDIDO ${t(row, 'pedido_ind') || index + 1}`
+        : `NF ${t(row, 'nota') || index + 1}`;
+      return {
+        id,
+        code,
+        product:
+          product?.description ||
+          t(row, 'descricao') ||
+          t(row, 'desc_material_ind') ||
+          'ITEM NÃO IDENTIFICADO',
+        supplier: open
+          ? 'CARTEIRA COLGATE · PEDIDO ABERTO'
+          : fromPortfolio
+            ? 'COLGATE · FATURADA'
+            : 'COLGATE · ENTRADA NO ERP',
+        qty: n(row, 'qtd_un') || n(row, 'qtd_cx'),
+        value: n(row, 'valor_item') || n(row, 'valor_nota'),
+        expected: ddmmyyyy(
+          open ? t(row, 'dt_pedido') : t(row, 'dt_faturamento_ind'),
+        ),
+        receivedAt: ddmmyyyy(
+          t(row, 'dt_entrada_da_nf') || t(row, 'dt_entrada'),
+        ),
+        received,
+      };
+    });
   const demoDefinitions = [
     {
       id: 'NF 458721',
