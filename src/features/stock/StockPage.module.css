@@ -1234,14 +1234,60 @@
 .focusGrid footer b {
   font-size: 0.68rem;
 }
-.noteMetrics {
-  padding: 1rem 1rem 0;
+.noteSummary {
+  padding: 1rem;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--stroke);
+  border-bottom: 1px solid var(--stroke);
+}
+.noteSummary > div {
+  position: relative;
+  min-height: 6rem;
+  padding: 0.9rem 1rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: center;
+  align-items: center;
+  gap: 0.15rem 0.5rem;
+  background: var(--card);
+}
+.noteSummary > div:first-child {
+  border-radius: 0.9rem 0 0 0.9rem;
+}
+.noteSummary > div:last-child {
+  border-radius: 0 0.9rem 0.9rem 0;
+}
+.noteSummary svg {
+  grid-row: 1 / span 3;
+  width: 1.35rem;
+  color: var(--blue);
+}
+.noteSummary > div:nth-child(2) svg {
+  color: var(--red);
+}
+.noteSummary span,
+.noteSummary small {
+  color: var(--muted);
+  font-size: 0.47rem;
+}
+.noteSummary span {
+  font-weight: 750;
+  letter-spacing: 0.07em;
+}
+.noteSummary strong {
+  font-size: 1.15rem;
+}
+.noteToolbar {
+  padding: 0.8rem 1rem;
+  display: flex;
+  align-items: center;
   gap: 0.7rem;
+  border-bottom: 1px solid var(--stroke);
 }
 .noteSearch {
-  margin: 0.8rem 1rem;
+  flex: 1;
   padding: 0.65rem 0.8rem;
   display: flex;
   align-items: center;
@@ -1262,29 +1308,180 @@
   outline: 0;
   font-size: 0.6rem;
 }
+.noteTabs {
+  padding: 0.2rem;
+  display: flex;
+  background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+}
+.noteTabs button {
+  padding: 0.42rem 0.65rem;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 0.45rem;
+  font-weight: 750;
+}
+.noteTabs .noteTabActive {
+  color: #fff;
+  background: var(--red);
+}
 .noteList {
   max-height: 34rem;
-  margin: 0 1rem 1rem;
+  margin: 0;
   overflow: auto;
   border: 1px solid var(--stroke);
   border-radius: 1rem;
 }
-.noteList > div {
-  min-width: 54rem;
+.noteSection {
+  margin: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--stroke);
+  border-radius: 1rem;
+}
+.noteSection > header {
+  min-height: 4rem;
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--card);
+  border-bottom: 1px solid var(--stroke);
+}
+.noteSection > header > div {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.noteSection > header svg {
+  width: 1rem;
+  color: var(--red);
+}
+.noteSection > header h3 {
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+}
+.noteSection > header span,
+.noteSection > header small {
+  color: var(--muted);
+  font-size: 0.47rem;
+}
+.noteSection .noteList {
+  border: 0;
+  border-radius: 0;
+}
+.noteListHeader,
+.noteRow {
+  min-width: 58rem;
   padding: 0.7rem 0.8rem;
   display: grid;
-  grid-template-columns: 5rem 7rem minmax(15rem, 1fr) 6rem 7rem 8rem;
+  grid-template-columns: 9rem minmax(12rem, 1fr) 4rem 7rem 8rem 8rem 1rem;
   align-items: center;
   gap: 0.6rem;
+}
+.noteListHeader {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  color: var(--muted);
+  background: var(--panel);
   border-bottom: 1px solid var(--stroke);
+  font-size: 0.45rem;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+}
+.noteEntry {
+  border-bottom: 1px solid var(--stroke);
+}
+.noteEntry:last-child {
+  border-bottom: 0;
+}
+.noteRow {
+  width: 100%;
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
   font-size: 0.56rem;
 }
-.noteList > div > div {
+.noteRow:hover {
+  background: var(--card);
+}
+.noteRow > div {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.noteRow svg {
+  width: 0.8rem;
+  color: var(--muted);
+}
+.noteRow small {
+  color: var(--muted);
+}
+.noteDateInput {
+  width: 7rem;
+  padding: 0.4rem 0.5rem;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  outline: 0;
+  font-size: 0.5rem;
+  text-align: center;
+}
+.noteDateInput:focus {
+  border-color: var(--red);
+}
+.noteProducts {
+  padding: 0.25rem 0.8rem 0.65rem 10.3rem;
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+}
+.noteProducts > div {
+  padding: 0.55rem 0;
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) 8rem 8rem;
+  align-items: center;
+  gap: 0.7rem;
+  border-bottom: 1px solid var(--stroke);
+  font-size: 0.54rem;
+}
+.noteProducts > div:last-child {
+  border-bottom: 0;
+}
+.noteProducts > div > div {
   display: grid;
   gap: 0.12rem;
 }
-.noteList small {
+.noteProducts small {
   color: var(--muted);
+}
+.noteEmpty {
+  min-height: 16rem;
+  padding: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 0.45rem;
+  text-align: center;
+}
+.noteEmpty svg {
+  width: 1.8rem;
+  color: var(--muted);
+}
+.noteEmpty strong {
+  font-size: 0.72rem;
+}
+.noteEmpty span {
+  max-width: 28rem;
+  color: var(--muted);
+  font-size: 0.52rem;
+  line-height: 1.5;
 }
 .received,
 .pending {

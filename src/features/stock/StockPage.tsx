@@ -1368,40 +1368,78 @@ function NotesWorkspace({
   items: StockItem[];
 }) {
   const [noteQuery, setNoteQuery] = useState('');
+  const [noteStatus, setNoteStatus] = useState<
+    'TODAS' | 'A RECEBER' | 'RECEBIDAS'
+  >('A RECEBER');
+  const [openNote, setOpenNote] = useState<string | null>(null);
+  const [dateOverrides, setDateOverrides] = useState<Record<string, string>>(
+    () =>
+      JSON.parse(
+        localStorage.getItem('red-jacket-note-dates') ?? '{}',
+      ) as Record<string, string>,
+  );
+  useEffect(() => {
+    localStorage.setItem(
+      'red-jacket-note-dates',
+      JSON.stringify(dateOverrides),
+    );
+  }, [dateOverrides]);
   const normalize = (value: string) =>
     value
       .toLocaleLowerCase('pt-BR')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
   const tokens = normalize(noteQuery).split(/\s+/).filter(Boolean);
-  const notes = rows
-    .map((row, index) => {
-      const code = t(row, 'codprod') || t(row, 'ean');
-      const product = items.find(
-        (item) => item.id === code || item.ean === code,
-      );
-      return {
-        id: t(row, 'nota') || t(row, 'num_nota') || `NF-${index + 1}`,
-        code,
-        product:
-          product?.description ||
-          t(row, 'descricao') ||
-          'ITEM NÃO IDENTIFICADO',
-        supplier: t(row, 'fornecedor') || t(row, 'industria') || 'FORNECEDOR',
-        qty: n(row, 'qtd_un'),
-        value: n(row, 'valor_item'),
-        expected: t(row, 'data_prevista') || t(row, 'dt_previsao'),
-        received: n(row, 'compoe_carteira_aberta') !== 1,
-      };
-    })
-    .filter((note) =>
-      tokens.every((token) =>
-        normalize(
-          `${note.id} ${note.code} ${note.product} ${note.supplier}`,
-        ).includes(token),
-      ),
+  const noteItems = rows.map((row, index) => {
+    const code = t(row, 'codprod') || t(row, 'ean');
+    const product = items.find((item) => item.id === code || item.ean === code);
+    return {
+      id: t(row, 'nota') || t(row, 'num_nota') || `NF-${index + 1}`,
+      code,
+      product:
+        product?.description || t(row, 'descricao') || 'ITEM NÃO IDENTIFICADO',
+      supplier: t(row, 'fornecedor') || t(row, 'industria') || 'FORNECEDOR',
+      qty: n(row, 'qtd_un') || n(row, 'quantidade'),
+      value: n(row, 'valor_item') || n(row, 'valor_total'),
+      expected: t(row, 'data_prevista') || t(row, 'dt_previsao'),
+      receivedAt: t(row, 'data_entrada') || t(row, 'dt_recebimento'),
+      received: n(row, 'compoe_carteira_aberta') !== 1,
+    };
+  });
+  const groupedNotes = Array.from(
+    noteItems.reduce((groups, item) => {
+      const current = groups.get(item.id);
+      if (current) {
+        current.items.push(item);
+        current.qty += item.qty;
+        current.value += item.value;
+      } else {
+        groups.set(item.id, {
+          id: item.id,
+          supplier: item.supplier,
+          expected: dateOverrides[item.id] ?? item.expected,
+          receivedAt: item.receivedAt,
+          received: item.received,
+          qty: item.qty,
+          value: item.value,
+          items: [item],
+        });
+      }
+      return groups;
+    }, new Map<string, { id: string; supplier: string; expected: string; receivedAt: string; received: boolean; qty: number; value: number; items: typeof noteItems }>()),
+  ).map(([, note]) => note);
+  const notes = groupedNotes.filter((note) => {
+    const matchesStatus =
+      noteStatus === 'TODAS' ||
+      (noteStatus === 'RECEBIDAS' ? note.received : !note.received);
+    const searchable = normalize(
+      `${note.id} ${note.supplier} ${note.items.map((item) => `${item.code} ${item.product}`).join(' ')}`,
     );
-  const uniqueNotes = new Set(notes.map((note) => note.id)).size;
+    return matchesStatus && tokens.every((token) => searchable.includes(token));
+  });
+  const pendingNotes = groupedNotes.filter((note) => !note.received);
+  const receivedNotes = groupedNotes.filter((note) => note.received);
+  const pendingValue = pendingNotes.reduce((sum, note) => sum + note.value, 0);
   return (
     <article className={styles.workspace}>
       <header>
@@ -1416,57 +1454,155 @@ function NotesWorkspace({
           </div>
         </div>
       </header>
-      <div className={styles.noteMetrics}>
-        <MiniMetric
-          icon={<FileText />}
-          label="NOTAS ENCONTRADAS"
-          value={String(uniqueNotes)}
-          detail="na pesquisa atual"
-        />
-        <MiniMetric
-          icon={<Truck />}
-          label="A RECEBER"
-          value={String(
-            new Set(notes.filter((n) => !n.received).map((n) => n.id)).size,
-          )}
-          detail="notas em carteira"
-        />
-        <MiniMetric
-          icon={<CircleCheck />}
-          label="RECEBIDAS"
-          value={String(
-            new Set(notes.filter((n) => n.received).map((n) => n.id)).size,
-          )}
-          detail="histórico disponível"
-        />
+      <div className={styles.noteSummary}>
+        <div>
+          <FileText />
+          <span>TOTAL MONITORADO</span>
+          <strong>{groupedNotes.length}</strong>
+          <small>{noteItems.length} itens vinculados</small>
+        </div>
+        <div>
+          <Truck />
+          <span>A RECEBER</span>
+          <strong>{pendingNotes.length}</strong>
+          <small>{money.format(pendingValue)} em carteira</small>
+        </div>
+        <div>
+          <CircleCheck />
+          <span>RECEBIDAS</span>
+          <strong>{receivedNotes.length}</strong>
+          <small>histórico disponível</small>
+        </div>
       </div>
-      <label className={styles.noteSearch}>
-        <Search />
-        <input
-          value={noteQuery}
-          onChange={(event) => setNoteQuery(event.target.value)}
-          placeholder="Busque por nota, nome, EAN, código interno ou fornecedor"
-        />
-      </label>
-      <div className={styles.noteList}>
-        {notes.slice(0, 80).map((note, index) => (
-          <div key={`${note.id}-${note.code}-${index}`}>
-            <span className={note.received ? styles.received : styles.pending}>
-              {note.received ? 'RECEBIDA' : 'A RECEBER'}
-            </span>
-            <strong>{note.id}</strong>
+      <div className={styles.noteToolbar}>
+        <label className={styles.noteSearch}>
+          <Search />
+          <input
+            value={noteQuery}
+            onChange={(event) => setNoteQuery(event.target.value)}
+            placeholder="Busque uma nota pelo produto, nome, código, EAN ou fornecedor"
+          />
+        </label>
+        <div className={styles.noteTabs}>
+          {(['TODAS', 'A RECEBER', 'RECEBIDAS'] as const).map((status) => (
+            <button
+              key={status}
+              className={noteStatus === status ? styles.noteTabActive : ''}
+              onClick={() => setNoteStatus(status)}
+            >
+              {status}
+            </button>
+          ))}
+        </div>
+      </div>
+      {groupedNotes.length === 0 ? (
+        <div className={styles.noteEmpty}>
+          <ReceiptText />
+          <strong>Aguardando dados de compras da indústria</strong>
+          <span>
+            Quando o motor for processado, as notas recebidas e previstas serão
+            organizadas aqui automaticamente.
+          </span>
+        </div>
+      ) : notes.length === 0 ? (
+        <div className={styles.noteEmpty}>
+          <Search />
+          <strong>Nenhuma nota encontrada</strong>
+          <span>Tente outro produto, código, EAN ou fornecedor.</span>
+        </div>
+      ) : (
+        <div className={styles.noteSection}>
+          <header>
             <div>
-              <b>{note.product}</b>
-              <small>
-                {note.code} · {note.supplier}
-              </small>
+              {noteStatus === 'RECEBIDAS' ? <CircleCheck /> : <Truck />}
+              <div>
+                <h3>
+                  {noteStatus === 'TODAS' ? 'TODAS AS NOTAS' : noteStatus}
+                </h3>
+                <span>
+                  {notes.length}{' '}
+                  {notes.length === 1 ? 'nota encontrada' : 'notas encontradas'}
+                </span>
+              </div>
             </div>
-            <span>{number.format(note.qty)} un.</span>
-            <span>{money.format(note.value)}</span>
-            <small>{note.expected || 'Data não informada'}</small>
+            <small>
+              {noteStatus === 'A RECEBER'
+                ? 'Ajuste a previsão diretamente na linha da nota'
+                : 'Consulte o histórico e os itens recebidos'}
+            </small>
+          </header>
+          <div className={styles.noteList}>
+            <div className={styles.noteListHeader}>
+              <span>STATUS / NOTA</span>
+              <span>FORNECEDOR</span>
+              <span>ITENS</span>
+              <span>UNIDADES</span>
+              <span>VALOR</span>
+              <span>PREVISÃO</span>
+              <span />
+            </div>
+            {notes.slice(0, 80).map((note) => (
+              <div className={styles.noteEntry} key={note.id}>
+                <button
+                  className={styles.noteRow}
+                  onClick={() =>
+                    setOpenNote(openNote === note.id ? null : note.id)
+                  }
+                >
+                  <div>
+                    <span
+                      className={
+                        note.received ? styles.received : styles.pending
+                      }
+                    >
+                      {note.received ? 'RECEBIDA' : 'A RECEBER'}
+                    </span>
+                    <strong>{note.id}</strong>
+                  </div>
+                  <strong>{note.supplier}</strong>
+                  <span>{note.items.length}</span>
+                  <span>{number.format(note.qty)} un.</span>
+                  <strong>{money.format(note.value)}</strong>
+                  {note.received ? (
+                    <small>
+                      {note.receivedAt || note.expected || 'Não informada'}
+                    </small>
+                  ) : (
+                    <input
+                      className={styles.noteDateInput}
+                      value={note.expected}
+                      placeholder="DD/MM/AAAA"
+                      aria-label={`Previsão de chegada da nota ${note.id}`}
+                      onClick={(event) => event.stopPropagation()}
+                      onChange={(event) =>
+                        setDateOverrides((current) => ({
+                          ...current,
+                          [note.id]: event.target.value,
+                        }))
+                      }
+                    />
+                  )}
+                  {openNote === note.id ? <ChevronUp /> : <ChevronDown />}
+                </button>
+                {openNote === note.id && (
+                  <div className={styles.noteProducts}>
+                    {note.items.map((item, index) => (
+                      <div key={`${item.code}-${index}`}>
+                        <div>
+                          <strong>{item.product}</strong>
+                          <small>{item.code}</small>
+                        </div>
+                        <span>{number.format(item.qty)} un.</span>
+                        <strong>{money.format(item.value)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      )}
     </article>
   );
 }
