@@ -1237,9 +1237,9 @@
 .noteSummary {
   padding: 1rem;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1px;
-  background: var(--stroke);
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.7rem;
+  background: transparent;
   border-bottom: 1px solid var(--stroke);
 }
 .noteSummary > div {
@@ -1252,19 +1252,30 @@
   align-items: center;
   gap: 0.15rem 0.5rem;
   background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: 1rem;
 }
-.noteSummary > div:first-child {
-  border-radius: 0.9rem 0 0 0.9rem;
+.noteSummary > div::after {
+  position: absolute;
+  right: 0.8rem;
+  bottom: 0;
+  left: 0.8rem;
+  height: 2px;
+  content: '';
+  background: linear-gradient(90deg, transparent, var(--blue), transparent);
+  opacity: 0.55;
 }
-.noteSummary > div:last-child {
-  border-radius: 0 0.9rem 0.9rem 0;
+.noteSummary > div:nth-child(2)::after,
+.noteSummary > div:nth-child(3)::after {
+  background: linear-gradient(90deg, transparent, var(--red), transparent);
 }
 .noteSummary svg {
   grid-row: 1 / span 3;
   width: 1.35rem;
   color: var(--blue);
 }
-.noteSummary > div:nth-child(2) svg {
+.noteSummary > div:nth-child(2) svg,
+.noteSummary > div:nth-child(3) svg {
   color: var(--red);
 }
 .noteSummary span,
@@ -1278,6 +1289,19 @@
 }
 .noteSummary strong {
   font-size: 1.15rem;
+}
+.noteSummary > div:nth-child(3) strong {
+  font-size: 0.88rem;
+}
+.demoTag {
+  padding: 0.32rem 0.52rem;
+  color: var(--blue);
+  background: #3d82f710;
+  border: 1px solid #3d82f755;
+  border-radius: 999px;
+  font-size: 0.43rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
 }
 .noteToolbar {
   padding: 0.8rem 1rem;
@@ -1563,6 +1587,9 @@
   .focusGrid {
     grid-template-columns: 1fr 1fr;
   }
+  .noteSummary {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 @media (max-width: 650px) {
   .page {
@@ -1613,8 +1640,15 @@
   }
   .balanceRows,
   .focusGrid,
-  .noteMetrics {
+  .noteSummary {
     grid-template-columns: 1fr;
+  }
+  .noteToolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .noteTabs {
+    justify-content: center;
   }
   .productSheet .detail {
     grid-template-columns: 1fr 1fr;

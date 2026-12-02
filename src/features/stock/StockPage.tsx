@@ -1390,7 +1390,7 @@ function NotesWorkspace({
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
   const tokens = normalize(noteQuery).split(/\s+/).filter(Boolean);
-  const noteItems = rows.map((row, index) => {
+  const importedNoteItems = rows.map((row, index) => {
     const code = t(row, 'codprod') || t(row, 'ean');
     const product = items.find((item) => item.id === code || item.ean === code);
     return {
@@ -1406,6 +1406,82 @@ function NotesWorkspace({
       received: n(row, 'compoe_carteira_aberta') !== 1,
     };
   });
+  const demoDefinitions = [
+    {
+      id: 'NF 458721',
+      item: 0,
+      supplier: 'COLGATE-PALMOLIVE',
+      qty: 480,
+      expected: '03/12/2026',
+      receivedAt: '',
+      received: false,
+    },
+    {
+      id: 'NF 458721',
+      item: 1,
+      supplier: 'COLGATE-PALMOLIVE',
+      qty: 720,
+      expected: '03/12/2026',
+      receivedAt: '',
+      received: false,
+    },
+    {
+      id: 'NF 458966',
+      item: 2,
+      supplier: 'COLGATE-PALMOLIVE',
+      qty: 360,
+      expected: '06/12/2026',
+      receivedAt: '',
+      received: false,
+    },
+    {
+      id: 'NF 458966',
+      item: 3,
+      supplier: 'COLGATE-PALMOLIVE',
+      qty: 240,
+      expected: '06/12/2026',
+      receivedAt: '',
+      received: false,
+    },
+    {
+      id: 'NF 457804',
+      item: 4,
+      supplier: 'COLGATE-PALMOLIVE',
+      qty: 600,
+      expected: '',
+      receivedAt: '29/11/2026',
+      received: true,
+    },
+    {
+      id: 'NF 457521',
+      item: 5,
+      supplier: 'COLGATE-PALMOLIVE',
+      qty: 420,
+      expected: '',
+      receivedAt: '26/11/2026',
+      received: true,
+    },
+  ];
+  const isDemo = importedNoteItems.length === 0;
+  const noteItems = isDemo
+    ? demoDefinitions.map((definition) => {
+        const product = items[definition.item % Math.max(items.length, 1)];
+        const unitValue = product?.costWithSt || product?.priceWithSt || 12.5;
+        return {
+          id: definition.id,
+          code: product?.id || `TESTE-${definition.item + 1}`,
+          product:
+            product?.description ||
+            `PRODUTO DEMONSTRATIVO ${definition.item + 1}`,
+          supplier: definition.supplier,
+          qty: definition.qty,
+          value: definition.qty * unitValue,
+          expected: definition.expected,
+          receivedAt: definition.receivedAt,
+          received: definition.received,
+        };
+      })
+    : importedNoteItems;
   const groupedNotes = Array.from(
     noteItems.reduce((groups, item) => {
       const current = groups.get(item.id);
@@ -1453,6 +1529,7 @@ function NotesWorkspace({
             </span>
           </div>
         </div>
+        {isDemo && <span className={styles.demoTag}>DADOS DEMONSTRATIVOS</span>}
       </header>
       <div className={styles.noteSummary}>
         <div>
@@ -1463,15 +1540,21 @@ function NotesWorkspace({
         </div>
         <div>
           <Truck />
-          <span>A RECEBER</span>
+          <span>NOTAS A RECEBER</span>
           <strong>{pendingNotes.length}</strong>
-          <small>{money.format(pendingValue)} em carteira</small>
+          <small>em trânsito para a Milênio</small>
+        </div>
+        <div>
+          <WalletCards />
+          <span>VALOR A RECEBER</span>
+          <strong>{compact(pendingValue)}</strong>
+          <small>mercadoria em carteira</small>
         </div>
         <div>
           <CircleCheck />
           <span>RECEBIDAS</span>
           <strong>{receivedNotes.length}</strong>
-          <small>histórico disponível</small>
+          <small>notas com entrada confirmada</small>
         </div>
       </div>
       <div className={styles.noteToolbar}>
