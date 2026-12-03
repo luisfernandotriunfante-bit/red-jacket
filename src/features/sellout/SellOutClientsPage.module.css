@@ -352,3 +352,26 @@
     display: none;
   }
 }
+.modeSwitch {
+  display: inline-flex !important;
+  gap: 0.25rem !important;
+  padding: 0.22rem;
+  background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+}
+.modeSwitch button {
+  padding: 0.35rem 0.75rem;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  font-size: 0.56rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+.modeSwitch .modeActive {
+  color: #fff;
+  background: var(--red);
+}

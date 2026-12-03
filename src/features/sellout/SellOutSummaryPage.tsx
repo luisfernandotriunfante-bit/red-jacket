@@ -3,6 +3,8 @@ import {
   Activity,
   CalendarDays,
   Gift,
+  History,
+  Receipt,
   RotateCcw,
   Scissors,
   TrendingDown,
@@ -11,6 +13,23 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import type { Linha } from '../data/catalog';
+import { nomeMes, somaMeses, type Competencia } from '../data/salesMonth';
+import {
+  agruparPor,
+  ateDia,
+  faturadoPorLinha,
+  filtrar,
+  normCod,
+  porDia,
+  porLinha,
+  ritmo,
+  statusMeta,
+  totais,
+  type Filtro,
+} from '../data/selloutCalc';
+import { useHistorico, useSellout, type SellOutData } from '../data/useSellout';
+import { CompetenciaBar } from './CompetenciaBar';
 import styles from './SellOutSummaryPage.module.css';
 
 type Detail = { label: string; value: string };
@@ -32,78 +51,6 @@ type SecondaryKpi = {
   comparison?: { value: string; direction: 'up' | 'down' };
 };
 
-const primaryKpis: PrimaryKpi[] = [
-  {
-    title: 'Sell out',
-    status: 'No ritmo',
-    statusIcon: Activity,
-    primaryPercent: 72,
-    secondaryPercent: 18,
-    reference: { label: 'Meta', value: 'R$ 9,50 mi' },
-    views: [
-      { label: 'Faturado', value: 'R$ 6,82 mi', percent: '72%' },
-      { label: 'A faturar', value: 'R$ 1,74 mi', percent: '18%' },
-      { label: 'Realizado', value: 'R$ 8,56 mi', percent: '90%' },
-    ],
-  },
-  {
-    title: 'Positivação',
-    status: 'No ritmo',
-    statusIcon: Activity,
-    primaryPercent: 34,
-    secondaryPercent: 10,
-    reference: { label: 'Meta', value: '1.000 clientes' },
-    views: [
-      { label: 'Positivados', value: '336 clientes', percent: '34%' },
-      { label: 'A positivar', value: '95 clientes', percent: '10%' },
-      { label: 'Potencial', value: '431 clientes', percent: '44%' },
-    ],
-  },
-  {
-    title: 'Margem',
-    status: 'Atenção',
-    statusIcon: TriangleAlert,
-    primaryPercent: 93.5,
-    secondaryPercent: 6.5,
-    reference: { label: 'Meta', value: '20,0%' },
-    views: [
-      { label: 'Margem atual', value: '18,7%', percent: '93,5%' },
-      { label: 'A conquistar', value: '1,3 pp', percent: '6,5%' },
-      { label: 'Projetada', value: '19,4%', percent: '97%' },
-    ],
-  },
-];
-
-const secondaryKpis: SecondaryKpi[] = [
-  {
-    icon: RotateCcw,
-    title: 'Devoluções',
-    value: 'R$ 184 mil',
-    context: 'No período',
-    comparison: { value: '+0,4 pp', direction: 'up' },
-  },
-  {
-    icon: Scissors,
-    title: 'Cortes',
-    value: '97',
-    context: 'Itens cortados no período',
-  },
-  {
-    icon: Gift,
-    title: 'Bonificações',
-    value: 'R$ 212 mil',
-    context: 'No período',
-    comparison: { value: '-0,2 pp', direction: 'down' },
-  },
-  {
-    icon: CalendarDays,
-    title: 'Mês anterior',
-    value: 'R$ 6,29 mi',
-    context: 'Faturado na competência',
-    comparison: { value: '+8,4%', direction: 'up' },
-  },
-];
-
 type DailyResult = {
   date: string;
   sellOut: number | null;
@@ -112,94 +59,6 @@ type DailyResult = {
   billedPositive: number | null;
   variation: number | null;
 };
-
-const currentDay = 19;
-const observedResults: Record<number, Omit<DailyResult, 'date'>> = {
-  9: {
-    sellOut: 12680,
-    billed: 12370,
-    positive: 14,
-    billedPositive: 13,
-    variation: 2.1,
-  },
-  10: {
-    sellOut: 95300,
-    billed: 91760,
-    positive: 41,
-    billedPositive: 37,
-    variation: 7.8,
-  },
-  11: {
-    sellOut: 11620,
-    billed: -12490,
-    positive: 24,
-    billedPositive: 12,
-    variation: -4.2,
-  },
-  12: {
-    sellOut: -327580,
-    billed: -331300,
-    positive: 12,
-    billedPositive: 6,
-    variation: -18.6,
-  },
-  13: {
-    sellOut: 224380,
-    billed: 183980,
-    positive: 26,
-    billedPositive: 20,
-    variation: 12.4,
-  },
-  14: {
-    sellOut: 242120,
-    billed: 242120,
-    positive: 4,
-    billedPositive: 4,
-    variation: 4.7,
-  },
-  16: {
-    sellOut: 115150,
-    billed: 90560,
-    positive: 16,
-    billedPositive: 9,
-    variation: -3.1,
-  },
-  17: {
-    sellOut: 195420,
-    billed: 190580,
-    positive: 72,
-    billedPositive: 64,
-    variation: 9.3,
-  },
-  18: {
-    sellOut: 320290,
-    billed: 192440,
-    positive: 87,
-    billedPositive: 44,
-    variation: 14.8,
-  },
-  19: {
-    sellOut: 896490,
-    billed: 770980,
-    positive: 173,
-    billedPositive: 144,
-    variation: 21.6,
-  },
-};
-
-const dailyResults: DailyResult[] = Array.from({ length: 30 }, (_, index) => {
-  const day = index + 1;
-  const observed = observedResults[day];
-  const emptyValue = day <= currentDay ? 0 : null;
-  return {
-    date: `${String(day).padStart(2, '0')}/11`,
-    sellOut: observed?.sellOut ?? emptyValue,
-    billed: observed?.billed ?? emptyValue,
-    positive: observed?.positive ?? emptyValue,
-    billedPositive: observed?.billedPositive ?? emptyValue,
-    variation: observed?.variation ?? (day <= currentDay ? 0 : null),
-  };
-});
 
 const brlCompact = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -215,15 +74,37 @@ const brl = new Intl.NumberFormat('pt-BR', {
 const formatMoney = (value: number | null, compact = false) =>
   value === null ? '—' : (compact ? brlCompact : brl).format(value);
 
-function sumUntil(index: number, field: 'sellOut' | 'billed') {
+function sumUntil(
+  dailyResults: DailyResult[],
+  index: number,
+  field: 'sellOut' | 'billed',
+) {
   return dailyResults
     .slice(0, index + 1)
     .reduce((total, day) => total + (day[field] ?? 0), 0);
 }
 
-function DailyPerformance() {
+function DailyPerformance({
+  dailyResults,
+  currentDay,
+  rangeLabel,
+  onSelectDay,
+}: {
+  dailyResults: DailyResult[];
+  currentDay: number;
+  rangeLabel: string;
+  onSelectDay: (day: number) => void;
+}) {
   const [mode, setMode] = useState<'daily' | 'cumulative'>('daily');
-  const [selectedIndex, setSelectedIndex] = useState(currentDay - 1);
+  const [chosen, setSelectedIndexState] = useState<number | null>(null);
+  const selectedIndex = Math.min(
+    chosen ?? Math.max(currentDay - 1, 0),
+    Math.max(dailyResults.length - 1, 0),
+  );
+  const setSelectedIndex = (index: number) => {
+    setSelectedIndexState(index);
+    onSelectDay(index + 1);
+  };
   const chartData = useMemo(
     () =>
       dailyResults.map((day, index) => ({
@@ -233,28 +114,28 @@ function DailyPerformance() {
             ? null
             : mode === 'daily'
               ? day.sellOut
-              : sumUntil(index, 'sellOut'),
+              : sumUntil(dailyResults, index, 'sellOut'),
         plottedBilled:
           day.billed === null
             ? null
             : mode === 'daily'
               ? day.billed
-              : sumUntil(index, 'billed'),
+              : sumUntil(dailyResults, index, 'billed'),
       })),
-    [mode],
+    [mode, dailyResults],
   );
   const values = chartData
     .flatMap((day) => [day.plottedSellOut, day.plottedBilled])
     .filter((value): value is number => value !== null);
   const min = Math.min(0, ...values);
-  const max = Math.max(...values);
+  const max = Math.max(1, ...values);
   const range = Math.max(max - min, 1);
   const width = 800;
   const height = 245;
   const insetX = 24;
   const insetY = 22;
   const x = (index: number) =>
-    insetX + (index * (width - insetX * 2)) / (chartData.length - 1);
+    insetX + (index * (width - insetX * 2)) / Math.max(chartData.length - 1, 1);
   const y = (value: number) =>
     insetY + ((max - value) / range) * (height - insetY * 2);
   const points = (field: 'plottedSellOut' | 'plottedBilled') =>
@@ -265,7 +146,14 @@ function DailyPerformance() {
       })
       .filter(Boolean)
       .join(' ');
-  const selected = dailyResults[selectedIndex]!;
+  const selected = dailyResults[selectedIndex] ?? {
+    date: '—',
+    sellOut: null,
+    billed: null,
+    positive: null,
+    billedPositive: null,
+    variation: null,
+  };
   const pending =
     selected.sellOut === null || selected.billed === null
       ? null
@@ -276,7 +164,7 @@ function DailyPerformance() {
       <div className={styles.dailyHeader}>
         <div>
           <h2>Desempenho diário</h2>
-          <span>01/11 — 30/11</span>
+          <span>{rangeLabel}</span>
         </div>
         <div
           className={styles.chartControls}
@@ -333,7 +221,7 @@ function DailyPerformance() {
                 />
               ))}
               <polygon
-                points={`${points('plottedBilled')} ${x(currentDay - 1)},${height - insetY} ${x(0)},${height - insetY}`}
+                points={`${points('plottedBilled')} ${x(Math.max(currentDay - 1, 0))},${height - insetY} ${x(0)},${height - insetY}`}
                 className={styles.chartArea}
               />
               <polyline
@@ -511,56 +399,35 @@ function DailyPerformance() {
     </article>
   );
 }
-const productLines = [
-  {
-    name: 'Pneus',
-    revenue: 'R$ 2,48 mi',
-    share: 36.4,
-    target: 81,
-    growth: 12.8,
-    margin: '21,4%',
-    trend: [44, 49, 47, 56, 61, 67, 72, 78],
-  },
-  {
-    name: 'Lubrificantes',
-    revenue: 'R$ 1,72 mi',
-    share: 25.2,
-    target: 74,
-    growth: 6.4,
-    margin: '18,9%',
-    trend: [42, 45, 48, 47, 54, 56, 59, 63],
-  },
-  {
-    name: 'Peças',
-    revenue: 'R$ 1,46 mi',
-    share: 21.4,
-    target: 68,
-    growth: -2.1,
-    margin: '16,7%',
-    trend: [62, 59, 61, 57, 55, 58, 54, 52],
-  },
-  {
-    name: 'Acessórios',
-    revenue: 'R$ 1,16 mi',
-    share: 17,
-    target: 63,
-    growth: 18.7,
-    margin: '24,6%',
-    trend: [31, 34, 39, 43, 48, 51, 59, 66],
-  },
-];
+type ProductLine = {
+  name: string;
+  revenue: string;
+  share: number;
+  positive: number;
+  growth: number | null;
+  margin: string;
+  trend: number[];
+};
 
-function ProductLinePerformance() {
+function ProductLinePerformance({
+  productLines,
+  total,
+  subtitle,
+}: {
+  productLines: ProductLine[];
+  total: string;
+  subtitle: string;
+}) {
   return (
     <article className={styles.portfolioPanel}>
       <div className={styles.portfolioHeader}>
         <div>
           <h2>Desempenho por linha</h2>
-          <span>Faturamento, crescimento e rentabilidade</span>
+          <span>{subtitle}</span>
         </div>
         <div className={styles.portfolioTotal}>
           <span>Total das linhas</span>
-          <strong>R$ 6,82 mi</strong>
+          <strong>{total}</strong>
         </div>
       </div>
       <div
@@ -571,14 +438,14 @@ function ProductLinePerformance() {
           <span
             key={line.name}
             style={{ width: `${line.share}%` }}
-            className={styles[`railTone${index + 1}`]}
+            className={styles[`railTone${(index % 6) + 1}`]}
           />
         ))}
       </div>
       <div className={styles.portfolioLegend}>
         {productLines.map((line, index) => (
           <span key={line.name}>
-            <i className={styles[`railTone${index + 1}`]} />
+            <i className={styles[`railTone${(index % 6) + 1}`]} />
             {line.name}{' '}
             <strong>{line.share.toFixed(1).replace('.', ',')}%</strong>
           </span>
@@ -586,16 +453,18 @@ function ProductLinePerformance() {
       </div>
       <div className={styles.lineCards}>
         {productLines.map((line, index) => {
-          const min = Math.min(...line.trend);
-          const max = Math.max(...line.trend);
+          const trend = line.trend.length > 1 ? line.trend : [0, 0];
+          const min = Math.min(...trend);
+          const max = Math.max(...trend);
           const range = Math.max(max - min, 1);
-          const sparkPoints = line.trend
+          const sparkPoints = trend
             .map(
               (value, pointIndex) =>
-                `${(pointIndex * 120) / (line.trend.length - 1)},${36 - ((value - min) / range) * 28}`,
+                `${(pointIndex * 120) / (trend.length - 1)},${36 - ((value - min) / range) * 28}`,
             )
             .join(' ');
-          const GrowthIcon = line.growth >= 0 ? TrendingUp : TrendingDown;
+          const growth = line.growth ?? 0;
+          const GrowthIcon = growth >= 0 ? TrendingUp : TrendingDown;
           return (
             <section className={styles.lineCard} key={line.name}>
               <div className={styles.lineCardTop}>
@@ -603,19 +472,19 @@ function ProductLinePerformance() {
                 <h3>{line.name}</h3>
                 <span
                   className={
-                    line.growth >= 0
-                      ? styles.growthPositive
-                      : styles.growthNegative
+                    growth >= 0 ? styles.growthPositive : styles.growthNegative
                   }
+                  title="Contra o mesmo mês do ano anterior"
                 >
                   <GrowthIcon size={13} />
-                  {line.growth > 0 ? '+' : ''}
-                  {line.growth.toFixed(1).replace('.', ',')}%
+                  {line.growth === null
+                    ? '—'
+                    : `${growth > 0 ? '+' : ''}${growth.toFixed(1).replace('.', ',')}%`}
                 </span>
               </div>
               <div className={styles.lineValue}>
                 <strong>{line.revenue}</strong>
-                <span>vs. mês anterior</span>
+                <span>faturado · vs. mesmo mês do ano anterior</span>
               </div>
               <svg
                 className={styles.sparkline}
@@ -632,8 +501,8 @@ function ProductLinePerformance() {
               </svg>
               <div className={styles.lineMetrics}>
                 <div>
-                  <span>Meta</span>
-                  <strong>{line.target}%</strong>
+                  <span>Positivados</span>
+                  <strong>{line.positive}</strong>
                 </div>
                 <div>
                   <span>Margem</span>
@@ -642,9 +511,9 @@ function ProductLinePerformance() {
               </div>
               <div
                 className={styles.targetTrack}
-                aria-label={`${line.target}% da meta`}
+                aria-label={`${line.share.toFixed(1)}% do faturado`}
               >
-                <span style={{ width: `${line.target}%` }} />
+                <span style={{ width: `${Math.min(line.share, 100)}%` }} />
               </div>
             </section>
           );
@@ -756,8 +625,334 @@ function SecondaryCard({ kpi }: { kpi: SecondaryKpi }) {
   );
 }
 
+const pct = (part: number, whole: number) =>
+  whole > 0 ? (part / whole) * 100 : 0;
+const pctLabel = (value: number) =>
+  `${value.toFixed(value >= 10 || value === 0 ? 0 : 1).replace('.', ',')}%`;
+const intFmt = new Intl.NumberFormat('pt-BR');
+const ddmm = (comp: Competencia, dia: number) =>
+  `${String(dia).padStart(2, '0')}/${String(comp.mes).padStart(2, '0')}`;
+const statusIcon = (status: string) =>
+  status === 'NO RITMO' ? Activity : TriangleAlert;
+const statusText = (status: string) =>
+  status === 'SEM META'
+    ? 'Sem meta'
+    : status.charAt(0) + status.slice(1).toLowerCase();
+
+function buildPrimary(data: SellOutData, f: Filtro): PrimaryKpi[] {
+  const { atual, comp } = data;
+  if (!atual || !comp) return [];
+  const linhas = filtrar(atual.linhas, f);
+  const t = totais(
+    linhas,
+    filtrar(atual.pedidos, f),
+    data.catalogo ?? undefined,
+  );
+  const sellers = data.vendedores.filter(
+    (v) =>
+      v.active &&
+      (!f.equipe ||
+        data.equipes.find((e) => e.id === v.teamId)?.supervisorCode ===
+          f.equipe),
+  );
+  const metaFin = sellers.reduce((s, v) => s + (v.financialTarget || 0), 0);
+  const metaPos = sellers.reduce((s, v) => s + (v.positivityTarget || 0), 0);
+  const carteira = data.clientes.filter(
+    (c) => String(c.em_carteira_colgate ?? '') === 'SIM',
+  ).length;
+  const fracao = ritmo(comp, data.ultimoDia).fracao;
+  const sFin = statusMeta(t.realizado, metaFin || null, fracao);
+  const sPos = statusMeta(t.positivados, metaPos || null, fracao);
+  const baseFin = metaFin || t.realizado;
+  const basePos = metaPos || carteira || t.positivados + t.aPositivar;
+  const margem = t.margem === null ? null : t.margem * 100;
+  return [
+    {
+      title: 'Sell out',
+      status: statusText(sFin),
+      statusIcon: statusIcon(sFin),
+      primaryPercent: Math.min(pct(t.faturado, baseFin), 100),
+      secondaryPercent: Math.min(
+        pct(t.aFaturar, baseFin),
+        Math.max(100 - pct(t.faturado, baseFin), 0),
+      ),
+      reference: {
+        label: 'Meta',
+        value: metaFin ? formatMoney(metaFin, true) : 'não cadastrada',
+      },
+      views: [
+        {
+          label: 'Faturado',
+          value: formatMoney(t.faturado, true),
+          percent: pctLabel(pct(t.faturado, baseFin)),
+        },
+        {
+          label: 'A faturar',
+          value: formatMoney(t.aFaturar, true),
+          percent: pctLabel(pct(t.aFaturar, baseFin)),
+        },
+        {
+          label: 'Realizado',
+          value: formatMoney(t.realizado, true),
+          percent: pctLabel(pct(t.realizado, baseFin)),
+        },
+      ],
+    },
+    {
+      title: 'Positivação',
+      status: statusText(sPos),
+      statusIcon: statusIcon(sPos),
+      primaryPercent: Math.min(pct(t.positivados, basePos), 100),
+      secondaryPercent: Math.min(
+        pct(t.aPositivar, basePos),
+        Math.max(100 - pct(t.positivados, basePos), 0),
+      ),
+      reference: {
+        label: metaPos ? 'Meta' : 'Carteira',
+        value: `${intFmt.format(metaPos || carteira)} clientes`,
+      },
+      views: [
+        {
+          label: 'Positivados',
+          value: `${intFmt.format(t.positivados)} clientes`,
+          percent: pctLabel(pct(t.positivados, basePos)),
+        },
+        {
+          label: 'A positivar',
+          value: `${intFmt.format(t.aPositivar)} clientes`,
+          percent: pctLabel(pct(t.aPositivar, basePos)),
+        },
+        {
+          label: 'Carteira Colgate',
+          value: `${intFmt.format(carteira)} clientes`,
+          percent: pctLabel(pct(t.positivados, carteira)),
+        },
+      ],
+    },
+    {
+      title: 'Margem',
+      status: margem === null ? 'Sem custo' : 'Bruta',
+      statusIcon: margem === null ? TriangleAlert : Activity,
+      primaryPercent: Math.max(Math.min(margem ?? 0, 100), 0),
+      secondaryPercent: 0,
+      reference: {
+        label: 'Venda com custo',
+        value: pctLabel(t.coberturaCusto * 100),
+      },
+      views: [
+        {
+          label: 'Margem atual',
+          value: margem === null ? '—' : pctLabel(margem),
+          percent: margem === null ? '—' : pctLabel(margem),
+        },
+        {
+          label: 'Lucro bruto',
+          value: formatMoney(t.lucroBruto, true),
+          percent: margem === null ? '—' : pctLabel(margem),
+        },
+        {
+          label: 'Ticket médio',
+          value:
+            t.ticketMedio === null ? '—' : formatMoney(t.ticketMedio, true),
+          percent: `${intFmt.format(t.pedidos)} ped.`,
+        },
+      ],
+    },
+  ];
+}
+
+function variation(current: number, previous: number) {
+  if (!previous) return undefined;
+  const v = (current / previous - 1) * 100;
+  return {
+    value: `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%`,
+    direction: v >= 0 ? ('up' as const) : ('down' as const),
+  };
+}
+function ppDiff(current: number, previous: number) {
+  const v = current - previous;
+  return {
+    value: `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')} pp`,
+    direction: v >= 0 ? ('up' as const) : ('down' as const),
+  };
+}
+
+function buildSecondary(data: SellOutData, f: Filtro): SecondaryKpi[] {
+  const { atual, anterior, anoAnterior, comp } = data;
+  if (!atual || !comp) return [];
+  const dia = data.ultimoDia;
+  const t = totais(filtrar(atual.linhas, f), filtrar(atual.pedidos, f));
+  const tAnt = anterior
+    ? totais(filtrar(anterior.linhas, f), filtrar(anterior.pedidos, f))
+    : null;
+  const tAntDia = anterior
+    ? totais(
+        ateDia(filtrar(anterior.linhas, f), dia),
+        ateDia(filtrar(anterior.pedidos, f), dia),
+      )
+    : null;
+  const tAA = anoAnterior
+    ? totais(
+        ateDia(filtrar(anoAnterior.linhas, f), dia),
+        ateDia(filtrar(anoAnterior.pedidos, f), dia),
+      )
+    : null;
+  const cortes = data.cortes.filter(
+    (c) => Number(c.ano_corte) === comp.ano && Number(c.mes_corte) === comp.mes,
+  );
+  const valorCortes = cortes.reduce(
+    (s, c) => s + (Number(c.valor_corte) || 0),
+    0,
+  );
+  const devPct = pct(Math.abs(t.devolucoes), t.faturado);
+  const devPctAnt = tAntDia
+    ? pct(Math.abs(tAntDia.devolucoes), tAntDia.faturado)
+    : null;
+  const bonPct = pct(t.bonificacoes, t.faturado);
+  const bonPctAnt = tAntDia
+    ? pct(tAntDia.bonificacoes, tAntDia.faturado)
+    : null;
+  return [
+    {
+      icon: RotateCcw,
+      title: 'Devoluções',
+      value: formatMoney(Math.abs(t.devolucoes), true),
+      context: `${pctLabel(devPct)} do faturado`,
+      comparison: devPctAnt === null ? undefined : ppDiff(devPct, devPctAnt),
+    },
+    {
+      icon: Scissors,
+      title: 'Cortes',
+      value: intFmt.format(cortes.length),
+      context: `Itens cortados · ${formatMoney(valorCortes, true)}`,
+    },
+    {
+      icon: Gift,
+      title: 'Bonificações',
+      value: formatMoney(t.bonificacoes, true),
+      context: `${pctLabel(bonPct)} do faturado`,
+      comparison: bonPctAnt === null ? undefined : ppDiff(bonPct, bonPctAnt),
+    },
+    {
+      icon: Receipt,
+      title: 'Ticket médio',
+      value: t.ticketMedio === null ? '—' : formatMoney(t.ticketMedio, true),
+      context: `${intFmt.format(t.pedidos)} pedidos faturados`,
+      comparison:
+        t.ticketMedio !== null && tAntDia?.ticketMedio
+          ? variation(t.ticketMedio, tAntDia.ticketMedio)
+          : undefined,
+    },
+    {
+      icon: CalendarDays,
+      title: 'Mês anterior',
+      value: tAnt ? formatMoney(tAnt.faturado, true) : '—',
+      context: `Até o dia ${dia}: ${tAntDia ? formatMoney(tAntDia.faturado, true) : '—'}`,
+      comparison: tAntDia ? variation(t.faturado, tAntDia.faturado) : undefined,
+    },
+    {
+      icon: History,
+      title: 'Ano anterior',
+      value: tAA ? formatMoney(tAA.faturado, true) : '—',
+      context: `${nomeMes(somaMeses(comp, -12))} até o dia ${dia}`,
+      comparison: tAA ? variation(t.faturado, tAA.faturado) : undefined,
+    },
+  ];
+}
+
+function DayDetail({
+  data,
+  filter,
+  day,
+}: {
+  data: SellOutData;
+  filter: Filtro;
+  day: number;
+}) {
+  const { atual, comp } = data;
+  const rows = useMemo(() => {
+    if (!atual) return [];
+    const nomes = new Map(
+      data.clientes.map((c) => [
+        String(c.cnpj_cpf ?? ''),
+        String(c.fantasia ?? c.nome ?? ''),
+      ]),
+    );
+    const vend = new Map(
+      data.vendedores.map((v) => [normCod(v.newSellerCode), v.name]),
+    );
+    const g = agruparPor(
+      filtrar(atual.linhas, filter).filter((l) => l.dia === day),
+      (l) => `${l.cnpj}|${normCod(l.vend)}`,
+    );
+    return [...g.entries()]
+      .map(([key, a]) => {
+        const [cnpj = '', cod = ''] = key.split('|');
+        return {
+          key,
+          client: nomes.get(cnpj) || cnpj || 'Sem cliente',
+          seller: vend.get(cod) || (cod ? `Cód. ${cod}` : '—'),
+          ...a,
+        };
+      })
+      .filter((r) => r.faturado || r.aFaturar || r.devolucoes)
+      .sort((a, b) => b.faturado + b.aFaturar - (a.faturado + a.aFaturar));
+  }, [atual, data.clientes, data.vendedores, filter, day]);
+  if (!atual || !comp) return null;
+  return (
+    <article className={styles.dailyPanel}>
+      <div className={styles.dailyHeader}>
+        <div>
+          <h2>Detalhe do dia</h2>
+          <span>
+            {ddmm(comp, day)} · {intFmt.format(rows.length)} clientes com
+            movimento
+          </span>
+        </div>
+      </div>
+      <div className={styles.tableScroll}>
+        <table className={styles.dailyTable}>
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th>Vendedor</th>
+              <th>Faturado</th>
+              <th>A faturar</th>
+              <th>Devolução</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr className={styles.futureRow}>
+                <td colSpan={5}>Sem movimento neste dia</td>
+              </tr>
+            )}
+            {rows.slice(0, 200).map((r) => (
+              <tr key={r.key}>
+                <td>{r.client}</td>
+                <td>{r.seller}</td>
+                <td>{formatMoney(r.faturado, true)}</td>
+                <td className={r.aFaturar > 0 ? styles.pendingCell : undefined}>
+                  {formatMoney(r.aFaturar, true)}
+                </td>
+                <td
+                  className={r.devolucoes < 0 ? styles.negativeCell : undefined}
+                >
+                  {formatMoney(r.devolucoes, true)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </article>
+  );
+}
+
 export function SellOutSummaryPage() {
   const [cycle, setCycle] = useState(0);
+  const [team, setTeam] = useState('');
+  const [day, setDay] = useState<number | null>(null);
   useEffect(() => {
     const timer = window.setInterval(
       () => setCycle((current) => (current + 1) % 3),
@@ -765,21 +960,130 @@ export function SellOutSummaryPage() {
     );
     return () => window.clearInterval(timer);
   }, []);
+  const data = useSellout();
+  const filter = useMemo<Filtro>(() => (team ? { equipe: team } : {}), [team]);
+  const { atual, comp, catalogo } = data;
+  const primaryKpis = useMemo(() => buildPrimary(data, filter), [data, filter]);
+  const secondaryKpis = useMemo(
+    () => buildSecondary(data, filter),
+    [data, filter],
+  );
+  const dailyResults = useMemo<DailyResult[]>(() => {
+    if (!atual || !comp) return [];
+    return porDia(
+      comp,
+      filtrar(atual.linhas, filter),
+      data.ultimoDia,
+      data.anterior ? filtrar(data.anterior.linhas, filter) : undefined,
+    ).map((d) => ({
+      date: ddmm(comp, d.dia),
+      sellOut: d.sellOut,
+      billed: d.faturado,
+      positive: d.positivados,
+      billedPositive: d.positivadosFat,
+      variation: d.variacao,
+    }));
+  }, [atual, comp, data.anterior, data.ultimoDia, filter]);
+  const history = useHistorico(comp, 8);
+  const lines = useMemo(() => {
+    if (!atual || !catalogo || !comp) return { items: [], total: 0 };
+    const linhas = filtrar(atual.linhas, filter);
+    const base = porLinha(linhas, catalogo);
+    const aa = data.anoAnterior
+      ? faturadoPorLinha(
+          ateDia(filtrar(data.anoAnterior.linhas, filter), data.ultimoDia),
+          catalogo,
+        )
+      : null;
+    const trend = history.map((m) =>
+      m ? faturadoPorLinha(filtrar(m.linhas, filter), catalogo) : null,
+    );
+    return {
+      total: base.reduce((s, l) => s + l.faturado, 0),
+      items: base.map<ProductLine>((l) => {
+        const before = aa?.get(l.linha) ?? 0;
+        return {
+          name: l.linha,
+          revenue: formatMoney(l.faturado, true),
+          share: l.share,
+          positive: l.positivados,
+          growth: before ? (l.faturado / before - 1) * 100 : null,
+          margin: l.margem === null ? '—' : pctLabel(l.margem * 100),
+          trend: trend
+            .filter((x): x is Map<Linha, number> => x !== null)
+            .map((x) => x.get(l.linha) ?? 0),
+        };
+      }),
+    };
+  }, [
+    atual,
+    catalogo,
+    comp,
+    data.anoAnterior,
+    data.ultimoDia,
+    filter,
+    history,
+  ]);
+  const loadedHistory = history.filter(Boolean).length;
+  const teams = data.equipes.filter((e) => e.active);
 
   return (
     <section className={styles.page} aria-label="Resumo de sell out">
-      <div className={styles.primaryGrid}>
-        {primaryKpis.map((kpi) => (
-          <PrimaryCard kpi={kpi} cycle={cycle} key={kpi.title} />
-        ))}
-      </div>
-      <div className={styles.secondaryGrid}>
-        {secondaryKpis.map((kpi) => (
-          <SecondaryCard kpi={kpi} key={kpi.title} />
-        ))}
-      </div>
-      <DailyPerformance />
-      <ProductLinePerformance />
+      <CompetenciaBar
+        data={data}
+        extra={
+          teams.length > 0 && (
+            <label className={styles.teamFilter}>
+              <span>EQUIPE</span>
+              <select
+                value={team}
+                onChange={(event) => setTeam(event.target.value)}
+              >
+                <option value="">TODAS</option>
+                {teams.map((e) => (
+                  <option key={e.id} value={e.supervisorCode}>
+                    {e.supervisorCode} · {e.supervisorName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        }
+      />
+      {data.estado === 'pronto' && (
+        <>
+          <div className={styles.primaryGrid}>
+            {primaryKpis.map((kpi) => (
+              <PrimaryCard kpi={kpi} cycle={cycle} key={kpi.title} />
+            ))}
+          </div>
+          <div className={styles.secondaryGrid}>
+            {secondaryKpis.map((kpi) => (
+              <SecondaryCard kpi={kpi} key={kpi.title} />
+            ))}
+          </div>
+          <DailyPerformance
+            dailyResults={dailyResults}
+            currentDay={data.ultimoDia}
+            rangeLabel={
+              comp
+                ? `${ddmm(comp, 1)} — ${ddmm(comp, dailyResults.length)}`
+                : ''
+            }
+            onSelectDay={setDay}
+          />
+          <DayDetail data={data} filter={filter} day={day ?? data.ultimoDia} />
+          <ProductLinePerformance
+            productLines={lines.items}
+            total={formatMoney(lines.total, true)}
+            subtitle={
+              loadedHistory < history.length
+                ? `Faturado, crescimento e margem · carregando tendência (${loadedHistory}/${history.length} meses)`
+                : 'Faturado, crescimento e margem · tendência de 8 meses'
+            }
+          />
+        </>
+      )}
     </section>
   );
 }

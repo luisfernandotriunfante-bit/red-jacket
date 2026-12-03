@@ -9,9 +9,18 @@ import {
   TrendingUp,
   UsersRound,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { loadBaseRows } from '../../engines/storage';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { BaseRow } from '../../engines/core/types';
+import {
+  agruparPor,
+  ateDia,
+  isAFat,
+  isFat,
+  normCod,
+  type Agregado,
+} from '../data/selloutCalc';
+import { useSellout, type SellOutData } from '../data/useSellout';
+import { CompetenciaBar } from './CompetenciaBar';
 import styles from './SellOutClientsPage.module.css';
 
 type ClientResult = {
@@ -41,211 +50,150 @@ const shortMoney = (value: number) =>
     : value >= 1_000
       ? `R$ ${(value / 1_000).toFixed(2).replace('.', ',')} mil`
       : money.format(value);
-const text = (row: BaseRow, key: string) => String(row[key] ?? '');
-const num = (row: BaseRow, key: string) => Number(row[key] ?? 0);
+const text = (row: BaseRow | undefined, key: string) => {
+  const v = row?.[key];
+  return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
+};
 
-const demo: ClientResult[] = [
-  [
-    '10024',
-    'Mercado Horizonte',
-    'Campo Grande',
-    'Ana Martins',
-    'Diamante',
-    'A',
-    284600,
-    38200,
-    0,
-    251300,
-    '24/11',
-  ],
-  [
-    '10318',
-    'Rede Bom Vizinho',
-    'Dourados',
-    'Carlos Nunes',
-    'Ouro',
-    'A',
-    231400,
-    19400,
-    -6400,
-    220800,
-    '23/11',
-  ],
-  [
-    '10872',
-    'Supermercado Central',
-    'Três Lagoas',
-    'Marina Costa',
-    'Ouro',
-    'B',
-    187900,
-    26600,
-    0,
-    194500,
-    '21/11',
-  ],
-  [
-    '11209',
-    'Comercial Pantanal',
-    'Corumbá',
-    'Rafael Lima',
-    'Prata',
-    'B',
-    143800,
-    9800,
-    -3200,
-    128400,
-    '19/11',
-  ],
-  [
-    '11744',
-    'Mercado Avenida',
-    'Ponta Porã',
-    'Bianca Alves',
-    'Prata',
-    'B',
-    121600,
-    17400,
-    0,
-    136900,
-    '17/11',
-  ],
-  [
-    '12281',
-    'Empório do Sul',
-    'Naviraí',
-    'Diego Rocha',
-    'Bronze',
-    'C',
-    89400,
-    6800,
-    0,
-    105200,
-    '12/11',
-  ],
-  [
-    '12806',
-    'Atacado União',
-    'Nova Andradina',
-    'Bronze',
-    'Bronze',
-    'C',
-    64200,
-    12300,
-    -1800,
-    91300,
-    '08/11',
-  ],
-  [
-    '13157',
-    'Mercantil São José',
-    'Aquidauana',
-    'Luiza Freitas',
-    'Bronze',
-    'C',
-    37800,
-    0,
-    0,
-    75400,
-    '02/11',
-  ],
-].map((item, index) => ({
-  id: String(item[0]),
-  name: String(item[1]),
-  city: String(item[2]),
-  seller: String(item[3]),
-  profile: String(item[4]),
-  range: String(item[5]),
-  network: ['Independente', 'Rede regional', 'Rede regional', 'Independente'][
-    index % 4
-  ]!,
-  billed: Number(item[6]),
-  pipeline: Number(item[7]),
-  returns: Number(item[8]),
-  previous: Number(item[9]),
-  lastPurchase: String(item[10]),
-  movements: [
-    {
-      date: `${24 - index}/11`,
-      type: 'FATURADO',
-      product: 'Linha principal',
-      value: Number(item[6]) * 0.64,
-    },
-    {
-      date: `${18 - Math.min(index, 7)}/11`,
-      type: 'FATURADO',
-      product: 'Complemento de mix',
-      value: Number(item[6]) * 0.36,
-    },
-    ...(Number(item[7])
-      ? [
-          {
-            date: '26/11',
-            type: 'A FATURAR',
-            product: 'Carteira confirmada',
-            value: Number(item[7]),
-          },
-        ]
-      : []),
-  ],
-}));
-
-function buildResults(
-  clients: BaseRow[],
-  movements: BaseRow[],
-): ClientResult[] {
+function buildResults(data: SellOutData): ClientResult[] {
+  const { atual, anterior, comp, catalogo } = data;
+  if (!atual || !comp) return [];
   const clientMap = new Map<string, BaseRow>();
-  clients.forEach((row) => {
-    const id = text(row, 'cod_cliente') || text(row, 'cnpj_cpf');
+  data.clientes.forEach((row) => {
+    const id = text(row, 'cnpj_cpf');
     if (id) clientMap.set(id, row);
   });
-  const grouped = new Map<string, ClientResult>();
-  movements.forEach((row) => {
-    const id = text(row, 'cod_cliente_novo') || text(row, 'cnpj_cpf_cliente');
-    if (!id) return;
-    const client = clientMap.get(id);
-    const value = num(row, 'valor_oficial');
-    const kind = text(row, 'classe_movimento');
-    const situation = text(row, 'situacao_faturamento');
-    const date = text(row, 'data_movimento');
-    const current = grouped.get(id) ?? {
-      id,
-      name: text(client ?? row, 'nome') || `Cliente ${id}`,
-      city: text(client ?? row, 'cidade'),
-      seller:
-        text(row, 'cod_vendedor_novo') ||
-        text(row, 'cod_vendedor_antigo') ||
-        '—',
-      profile: text(client ?? row, 'perfil'),
-      range: text(client ?? row, 'faixa'),
-      network: text(client ?? row, 'rede'),
+  const sellerNames = new Map(
+    data.vendedores.map((v) => [normCod(v.newSellerCode), v.name]),
+  );
+  const before = anterior
+    ? agruparPor(ateDia(anterior.linhas, data.ultimoDia), (l) => l.cnpj)
+    : new Map<string, Agregado>();
+  const grouped = new Map<
+    string,
+    ClientResult & { sellerTotals: Map<string, number> }
+  >();
+  const mm = String(comp.mes).padStart(2, '0');
+  for (const l of atual.linhas) {
+    if (!l.cnpj) continue;
+    const client = clientMap.get(l.cnpj);
+    const current = grouped.get(l.cnpj) ?? {
+      id: l.cnpj,
+      name:
+        text(client, 'fantasia') || text(client, 'nome') || `Cliente ${l.cnpj}`,
+      city: text(client, 'cidade'),
+      seller: '—',
+      profile: text(client, 'perfil'),
+      range: text(client, 'faixa'),
+      network: text(client, 'rede'),
       billed: 0,
       pipeline: 0,
       returns: 0,
-      previous: 0,
+      previous: before.get(l.cnpj)?.faturado ?? 0,
       lastPurchase: '',
       movements: [],
+      sellerTotals: new Map<string, number>(),
     };
-    if (kind === 'DEVOLUCAO') current.returns += Math.abs(value);
-    else if (kind === 'VENDA' && situation === 'A_FATURAR')
-      current.pipeline += value;
-    else if (kind === 'VENDA') current.billed += value;
-    if (date > current.lastPurchase) current.lastPurchase = date;
+    const kind = isFat(l)
+      ? 'FATURADO'
+      : isAFat(l)
+        ? 'A FATURAR'
+        : l.classe === 'DEVOLUCAO'
+          ? 'DEVOLUÇÃO'
+          : l.classe === 'BONIFICACAO'
+            ? 'BONIFICAÇÃO'
+            : l.classe;
+    if (kind === 'FATURADO') current.billed += l.valor;
+    else if (kind === 'A FATURAR') current.pipeline += l.valor;
+    else if (kind === 'DEVOLUÇÃO') current.returns += Math.abs(l.valor);
+    if (l.classe === 'VENDA') {
+      const day = `${String(l.dia).padStart(2, '0')}/${mm}`;
+      if (
+        !current.lastPurchase ||
+        l.dia > Number(current.lastPurchase.slice(0, 2))
+      )
+        current.lastPurchase = day;
+      const code = normCod(l.vend);
+      current.sellerTotals.set(
+        code,
+        (current.sellerTotals.get(code) ?? 0) + l.valor,
+      );
+    }
     current.movements.push({
-      date: date ? date.slice(8, 10) + '/' + date.slice(5, 7) : '—',
-      type: kind === 'DEVOLUCAO' ? 'DEVOLUÇÃO' : situation.replaceAll('_', ' '),
-      product: text(row, 'codprod_novo') || text(row, 'ean') || 'Produto',
-      value: kind === 'DEVOLUCAO' ? -Math.abs(value) : value,
+      date: `${String(l.dia).padStart(2, '0')}/${mm}`,
+      type: kind,
+      product:
+        catalogo?.porChave.get(l.produto)?.descricao ||
+        l.produto.replace(/^COD:/, 'Cód. '),
+      value: l.valor,
     });
-    grouped.set(id, current);
-  });
+    grouped.set(l.cnpj, current);
+  }
   return [...grouped.values()]
-    .filter((client) => client.billed || client.pipeline)
+    .filter((client) => client.billed > 0 || client.pipeline > 0)
+    .map(({ sellerTotals, ...client }) => {
+      const main = [...sellerTotals.entries()].sort((a, b) => b[1] - a[1])[0];
+      return {
+        ...client,
+        seller: main
+          ? sellerNames.get(main[0]) || (main[0] ? `Cód. ${main[0]}` : '—')
+          : '—',
+        movements: client.movements.sort((a, b) =>
+          b.date.localeCompare(a.date),
+        ),
+      };
+    })
     .sort((a, b) => b.billed - a.billed);
 }
 
+/** Clientes da carteira Colgate sem venda faturada na competência. */
+function buildToActivate(
+  data: SellOutData,
+  positive: ClientResult[],
+): ClientResult[] {
+  const { anterior, atual } = data;
+  if (!atual) return [];
+  const done = new Set(positive.map((client) => client.id));
+  const before = anterior
+    ? agruparPor(anterior.linhas, (l) => l.cnpj)
+    : new Map<string, Agregado>();
+  const sellerNames = new Map(
+    data.vendedores.map((v) => [normCod(v.newSellerCode), v.name]),
+  );
+  return data.clientes
+    .filter(
+      (row) =>
+        text(row, 'em_carteira_colgate') === 'SIM' &&
+        !done.has(text(row, 'cnpj_cpf')),
+    )
+    .map((row) => {
+      const id = text(row, 'cnpj_cpf');
+      const days = text(row, 'dias_sem_comprar');
+      const sellerCode = normCod(text(row, 'cod_rca_1203'));
+      return {
+        id,
+        name: text(row, 'fantasia') || text(row, 'nome') || `Cliente ${id}`,
+        city: text(row, 'cidade'),
+        seller:
+          text(row, 'vendedor_nome') ||
+          sellerNames.get(sellerCode) ||
+          (sellerCode ? `Cód. ${sellerCode}` : '—'),
+        profile: text(row, 'perfil'),
+        range: text(row, 'faixa'),
+        network: text(row, 'rede'),
+        billed: 0,
+        pipeline: 0,
+        returns: 0,
+        previous: before.get(id)?.faturado ?? 0,
+        lastPurchase: days ? `${days} dias` : 'sem compra',
+        movements: [],
+      };
+    })
+    .sort((a, b) => b.previous - a.previous);
+}
+
 export function SellOutClientsPage() {
-  const [rows, setRows] = useState<ClientResult[]>([]);
+  const [mode, setMode] = useState<'positive' | 'toActivate'>('positive');
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState('TODOS');
   const [range, setRange] = useState('TODAS');
@@ -255,21 +203,16 @@ export function SellOutClientsPage() {
   const [riskOnly, setRiskOnly] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    void Promise.all([loadBaseRows('clientes'), loadBaseRows('movimentacoes')])
-      .then(
-        ([clients, movements]) =>
-          alive && setRows(buildResults(clients, movements)),
-      )
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const usingDemo = rows.length === 0;
-  const data = usingDemo ? demo : rows;
+  const sellout = useSellout();
+  const positiveList = useMemo(() => buildResults(sellout), [sellout]);
+  const toActivate = useMemo(
+    () => buildToActivate(sellout, positiveList),
+    [sellout, positiveList],
+  );
+  const data = mode === 'positive' ? positiveList : toActivate;
+  const portfolio = sellout.clientes.filter(
+    (c) => text(c, 'em_carteira_colgate') === 'SIM',
+  ).length;
   const profiles = [
     'TODOS',
     ...new Set(data.map((client) => client.profile).filter(Boolean)),
@@ -321,14 +264,17 @@ export function SellOutClientsPage() {
       }),
     [city, data, network, profile, query, range, riskOnly, seller],
   );
-  const billed = data.reduce((sum, client) => sum + client.billed, 0);
-  const pipeline = data.reduce((sum, client) => sum + client.pipeline, 0);
-  const atRisk = data.filter(
+  const billed = positiveList.reduce((sum, client) => sum + client.billed, 0);
+  const pipeline = positiveList.reduce(
+    (sum, client) => sum + client.pipeline,
+    0,
+  );
+  const atRisk = positiveList.filter(
     (client) => client.previous && client.billed / client.previous - 1 < -0.1,
   );
   const topShare = billed
-    ? (data
-        .slice(0, Math.max(1, Math.ceil(data.length * 0.2)))
+    ? (positiveList
+        .slice(0, Math.max(1, Math.ceil(positiveList.length * 0.2)))
         .reduce((sum, client) => sum + client.billed, 0) /
         billed) *
       100
@@ -336,17 +282,17 @@ export function SellOutClientsPage() {
 
   return (
     <section className={styles.page} aria-label="Sell out por clientes">
-      {usingDemo && (
-        <div className={styles.preview}>
-          PRÉVIA VISUAL · OS VALORES SERÃO SUBSTITUÍDOS PELOS DADOS PROCESSADOS
-        </div>
-      )}
+      <CompetenciaBar data={sellout} />
       <div className={styles.summary}>
         <Summary
           icon={<UsersRound />}
           label="CLIENTES POSITIVADOS"
-          value={String(data.length)}
-          detail={`${Math.max(0, 1000 - data.length)} a positivar`}
+          value={String(positiveList.length)}
+          detail={
+            portfolio
+              ? `${toActivate.length} da carteira Colgate a positivar`
+              : 'carteira Colgate não processada'
+          }
         />
         <Summary
           icon={<TrendingUp />}
@@ -358,7 +304,7 @@ export function SellOutClientsPage() {
           icon={<CircleAlert />}
           label="CLIENTES EM RISCO"
           value={String(atRisk.length)}
-          detail="queda superior a 10%"
+          detail="queda acima de 10% contra o mês anterior"
           critical
         />
         <Summary
@@ -436,12 +382,44 @@ export function SellOutClientsPage() {
       <article className={styles.panel}>
         <header>
           <div>
-            <h1>Carteira positivada</h1>
-            <span>{filtered.length} clientes na seleção</span>
+            <h1>
+              {mode === 'positive' ? 'Carteira positivada' : 'A positivar'}
+            </h1>
+            <span>
+              {filtered.length} clientes na seleção
+              {mode === 'toActivate' &&
+                ' · carteira Colgate sem venda faturada na competência'}
+            </span>
           </div>
-          <strong>
+          <div className={styles.modeSwitch}>
+            <button
+              type="button"
+              className={mode === 'positive' ? styles.modeActive : undefined}
+              onClick={() => setMode('positive')}
+            >
+              POSITIVADOS ({positiveList.length})
+            </button>
+            <button
+              type="button"
+              className={mode === 'toActivate' ? styles.modeActive : undefined}
+              onClick={() => setMode('toActivate')}
+            >
+              A POSITIVAR ({toActivate.length})
+            </button>
+          </div>
+          <strong
+            title={
+              mode === 'positive'
+                ? 'Faturado da seleção'
+                : 'Faturado destes clientes no mês anterior'
+            }
+          >
             {shortMoney(
-              filtered.reduce((sum, client) => sum + client.billed, 0),
+              filtered.reduce(
+                (sum, client) =>
+                  sum + (mode === 'positive' ? client.billed : client.previous),
+                0,
+              ),
             )}
           </strong>
         </header>
@@ -574,15 +552,20 @@ function ClientRows({
           <strong>{money.format(client.billed)}</strong>
         </td>
         <td>{client.pipeline ? money.format(client.pipeline) : '—'}</td>
-        <td className={change >= 0 ? styles.up : styles.down}>
-          {change >= 0 ? <ArrowUpRight /> : <ArrowDownRight />}
-          {Math.abs(change).toFixed(1).replace('.', ',')}%
+        <td
+          className={change >= 0 ? styles.up : styles.down}
+          title="Faturado contra o mesmo período do mês anterior"
+        >
+          {client.previous ? (
+            <>
+              {change >= 0 ? <ArrowUpRight /> : <ArrowDownRight />}
+              {Math.abs(change).toFixed(1).replace('.', ',')}%
+            </>
+          ) : (
+            'NOVO'
+          )}
         </td>
-        <td>
-          {client.lastPurchase.includes('-')
-            ? `${client.lastPurchase.slice(8, 10)}/${client.lastPurchase.slice(5, 7)}`
-            : client.lastPurchase}
-        </td>
+        <td>{client.lastPurchase || '—'}</td>
         <td>{open ? <ChevronUp /> : <ChevronDown />}</td>
       </tr>
       {open && (
@@ -590,28 +573,31 @@ function ClientRows({
           <td colSpan={9}>
             <div className={styles.detail}>
               <header>
-                <span>HISTÓRICO RECENTE · {client.name}</span>
+                <span>MOVIMENTO NA COMPETÊNCIA · {client.name}</span>
                 <strong>{client.movements.length} MOVIMENTAÇÕES</strong>
               </header>
               <div className={styles.movements}>
-                {client.movements.slice(0, 8).map((movement, movementIndex) => (
-                  <div key={`${movement.date}-${movementIndex}`}>
-                    <span>{movement.date}</span>
-                    <b
-                      className={
-                        movement.type === 'FATURADO'
-                          ? styles.billed
-                          : movement.type === 'DEVOLUÇÃO'
-                            ? styles.returned
-                            : styles.pending
-                      }
-                    >
-                      {movement.type}
-                    </b>
-                    <span>{movement.product}</span>
-                    <strong>{money.format(movement.value)}</strong>
-                  </div>
-                ))}
+                {client.movements
+                  .slice(0, 30)
+                  .map((movement, movementIndex) => (
+                    <div key={`${movement.date}-${movementIndex}`}>
+                      <span>{movement.date}</span>
+                      <b
+                        className={
+                          movement.type === 'FATURADO'
+                            ? styles.billed
+                            : movement.type === 'DEVOLUÇÃO'
+                              ? styles.returned
+                              : styles.pending
+                        }
+                        title={movement.type}
+                      >
+                        {movement.type}
+                      </b>
+                      <span>{movement.product}</span>
+                      <strong>{money.format(movement.value)}</strong>
+                    </div>
+                  ))}
               </div>
             </div>
           </td>

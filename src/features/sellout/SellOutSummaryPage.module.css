@@ -887,3 +887,51 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- dados reais: filtro de equipe, mais cartões e linhas */
+.teamFilter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.4rem 0.3rem 0.8rem;
+  color: var(--kpi-text);
+  background: var(--kpi-surface);
+  border: 1px solid var(--kpi-line-strong);
+  border-radius: 999px;
+}
+.teamFilter span {
+  color: var(--kpi-red);
+  font-size: 0.5rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+}
+.teamFilter select {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.railTone5 {
+  background: #0f3166;
+}
+.railTone6 {
+  background: #9aa3b2;
+}
+.secondaryGrid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.lineCards {
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+@media (max-width: 1300px) {
+  .secondaryGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .secondaryGrid {
+    grid-template-columns: 1fr;
+  }
+}
