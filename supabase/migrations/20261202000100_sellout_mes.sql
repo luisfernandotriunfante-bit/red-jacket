@@ -1,6 +1,8 @@
 -- Leitura das telas de Sell Out por competência (mês), sem varrer a base inteira.
--- Índice por mês só para Movimentações; a função agrega no banco e respeita o RLS
--- (security invoker: supervisor e vendedor só recebem as próprias linhas).
+-- Índice por mês só para Movimentações. As funções são security definer porque, sob RLS,
+-- o Postgres não usa índice de expressão jsonb (o filtro não é "leakproof") e varria a base
+-- inteira até estourar o tempo. O acesso por papel é aplicado aqui dentro, igual à política
+-- engine_base_rows_select: gestão vê tudo; supervisor só a equipe; vendedor só o próprio código.
 create index if not exists engine_base_rows_mov_mes_idx
   on public.engine_base_rows (run_id, ((data->>'ano_mov')::int), ((data->>'mes_mov')::int))
   where engine = 'movimentacoes';
@@ -10,7 +12,7 @@ create or replace function public.sellout_ultimo_mes()
 returns jsonb
 language sql
 stable
-security invoker
+security definer
 set search_path = public
 as $$
   with r as (
@@ -40,7 +42,7 @@ create or replace function public.sellout_mes(p_ano int, p_mes int)
 returns jsonb
 language sql
 stable
-security invoker
+security definer
 set search_path = public
 as $$
   with r as (
@@ -48,13 +50,32 @@ as $$
     where engine = 'movimentacoes' and finalized
     order by created_at desc limit 1
   ),
+  p as (
+    select
+      public.app_is('ceo', 'admin', 'gerente') as gestao,
+      public.app_is('supervisor') as sup,
+      public.app_supervisor_code() as sup_cod,
+      public.app_is('vendedor') as vend,
+      public.app_vendedor_code() as vend_cod
+  ),
   b as (
     select e.data
     from r
+    cross join p
     join public.engine_base_rows e
       on e.engine = 'movimentacoes' and e.run_id = r.id
     where (e.data->>'ano_mov')::int = p_ano
       and (e.data->>'mes_mov')::int = p_mes
+      and (
+        p.gestao
+        or (p.sup and (
+          e.data->>'equipe_cod' = p.sup_cod
+          or e.data->>'cod_supervisor_novo' = p.sup_cod))
+        or (p.vend and (
+          e.data->>'vendedor_cod' = p.vend_cod
+          or e.data->>'cod_vendedor_novo' = p.vend_cod
+          or e.data->>'cod_vendedor_antigo' = p.vend_cod))
+      )
   ),
   n as (
     select
@@ -94,5 +115,7 @@ as $$
   )
 $$;
 
+revoke execute on function public.sellout_ultimo_mes() from public, anon;
+revoke execute on function public.sellout_mes(int, int) from public, anon;
 grant execute on function public.sellout_ultimo_mes() to authenticated;
 grant execute on function public.sellout_mes(int, int) to authenticated;
